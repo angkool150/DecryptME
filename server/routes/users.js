@@ -31,37 +31,6 @@ router.get('/me', requireAuth, async (req, res) => {
         const userId = req.user.userId ?? req.user.id
         const isAdmin = req.user.account === 'admin' || req.user.role === 'admin'
 
-        if (isAdmin) {
-            const [rows] = await pool.query(
-                `SELECT id, username, email, bio, avatar_url, country, timezone, created_at
-                 FROM users WHERE id = ? AND is_active = TRUE`,
-                [userId]
-            )
-            const admin = rows[0] || null
-            if (admin) await resolveAvatar(admin)
-
-            return res.json({
-                user: {
-                    id: admin?.id ?? userId,
-                    username: admin?.username || req.user.username,
-                    email: admin?.email || '',
-                    role: 'admin',
-                    account: 'admin',
-                    bio: admin?.bio || 'DecryptMe platform administrator',
-                    avatar_url: admin?.avatar_url || null,
-                    country: admin?.country || 'Global',
-                    timezone: admin?.timezone || 'UTC',
-                    total_points: 0,
-                    solved_count: 0,
-                    created_at: admin?.created_at || null,
-                    rank: '-',
-                },
-                skills: [],
-                activity: [],
-                achievements: [],
-            })
-        }
-
         // 1. Basic user details
         const [userRows] = await pool.query(
             `SELECT id, username, email, role, bio, avatar_url, country, timezone,
@@ -75,12 +44,25 @@ router.get('/me', requireAuth, async (req, res) => {
         const user = userRows[0]
         await resolveAvatar(user)
 
-        // 2. Rank position from view
-        const [rankRows] = await pool.query(
-            'SELECT rank_position FROM v_leaderboard WHERE user_id = ?',
-            [userId]
-        )
-        const rank = rankRows[0]?.rank_position || '-'
+        // 2. Rank position (admins are ranked across all active users; public users
+        // use the leaderboard view which excludes zero-point users).
+        let rank = '-'
+        if (isAdmin) {
+            const [rankRows] = await pool.query(
+                `SELECT rank_position FROM (
+                    SELECT id, RANK() OVER (ORDER BY total_points DESC, solved_count DESC, username ASC) AS rank_position
+                    FROM users WHERE is_active = TRUE
+                ) ranked WHERE id = ?`,
+                [userId]
+            )
+            rank = rankRows[0]?.rank_position ?? '-'
+        } else {
+            const [rankRows] = await pool.query(
+                'SELECT rank_position FROM v_leaderboard WHERE user_id = ?',
+                [userId]
+            )
+            rank = rankRows[0]?.rank_position ?? '-'
+        }
 
         // 3. Category skill breakdown (total challenges vs user solved per category)
         const [categories] = await pool.query(
@@ -135,6 +117,7 @@ router.get('/me', requireAuth, async (req, res) => {
         return res.json({
             user: {
                 ...user,
+                account: isAdmin ? 'admin' : 'user',
                 rank,
             },
             skills,
@@ -243,7 +226,18 @@ router.get('/dashboard', requireAuth, async (req, res) => {
 
         // User stats + rank
         let user = null
-        if (!isAdmin) {
+        if (isAdmin) {
+            const [rows] = await pool.query(
+                `SELECT id, username, avatar_url, total_points, solved_count,
+                        (SELECT rank_position FROM (
+                            SELECT id, RANK() OVER (ORDER BY total_points DESC, solved_count DESC, username ASC) AS rank_position
+                            FROM users WHERE is_active = TRUE
+                        ) ranked WHERE id = users.id) AS rank_position
+                 FROM users WHERE id = ? AND is_active = TRUE`,
+                [userId]
+            )
+            user = rows[0] || null
+        } else {
             const [userRows] = await pool.query(
                 `SELECT u.id, u.username, u.avatar_url, u.total_points, u.solved_count,
                         l.rank_position
@@ -277,12 +271,8 @@ router.get('/dashboard', requireAuth, async (req, res) => {
 
         await withSignedUrls(topPlayers, 'avatar_url')
 
-        const [avatarRows] = await pool.query(
-            'SELECT avatar_url FROM users WHERE id = ? AND is_active = TRUE',
-            [userId]
-        )
-        const signedUserAvatar = avatarRows[0]?.avatar_url
-            ? await signStorageKey(avatarRows[0].avatar_url)
+        const signedUserAvatar = user?.avatar_url
+            ? await signStorageKey(user.avatar_url)
             : null
 
         // Calculate next rank target
@@ -290,7 +280,12 @@ router.get('/dashboard', requireAuth, async (req, res) => {
         let nextRankPosition = null
         if (user && user.rank_position > 1) {
             const [aheadRow] = await pool.query(
-                `SELECT rank_position, points FROM v_leaderboard WHERE rank_position = ?`,
+                isAdmin
+                    ? `SELECT rank_position, total_points AS points FROM (
+                            SELECT id, total_points, RANK() OVER (ORDER BY total_points DESC, solved_count DESC, username ASC) AS rank_position
+                            FROM users WHERE is_active = TRUE
+                        ) ranked WHERE rank_position = ?`
+                    : `SELECT rank_position, points FROM v_leaderboard WHERE rank_position = ?`,
                 [user.rank_position - 1]
             )
             if (aheadRow.length) {

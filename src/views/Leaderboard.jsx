@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { apiRequest, getStoredUser } from '../lib/api.js'
-import { formatNumber, initials } from '../lib/format.js'
+import { formatNumber, initials, rankFrame } from '../lib/format.js'
+import RankAvatar from '../components/RankAvatar.jsx'
 import { ViewError, ViewLoading } from '../components/ViewState.jsx'
 
 function Leaderboard() {
@@ -138,6 +139,7 @@ function Leaderboard() {
 
 function PodiumCard({ player }) {
     const isLeader = player.rank === 1
+    const frame = rankFrame(player.rank)
 
     return (
         <article
@@ -170,25 +172,13 @@ function PodiumCard({ player }) {
             </div>
 
             <div className="relative mt-4 flex items-center gap-3">
-                <span
-                    aria-hidden="true"
-                    className={`grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl border font-mono text-[10px] font-semibold ${
-                        isLeader
-                            ? 'border-neon/30 bg-neon/10 text-neon'
-                            : 'border-white/[0.08] bg-white/[0.03] text-white/75'
-                    }`}
-                >
-                    {player.avatarUrl ? (
-                        <AvatarImage
-                            src={player.avatarUrl}
-                            alt={`${player.name} profile picture`}
-                            className="size-full rounded-xl object-cover"
-                            fallback={player.initials}
-                        />
-                    ) : (
-                        player.initials
-                    )}
-                </span>
+                <RankAvatar
+                    rank={player.rank}
+                    src={player.avatarUrl}
+                    alt={`${player.name} profile picture`}
+                    initials={player.initials}
+                    size="md"
+                />
                 <div className="min-w-0">
                     <h3 className="truncate text-[13px] font-medium text-white">{player.name}</h3>
                     <p className="mt-0.5 font-mono text-[9px] text-muted">
@@ -210,6 +200,8 @@ function PodiumCard({ player }) {
 }
 
 function RankRow({ player, isYou = false }) {
+    const frame = rankFrame(player.rank)
+
     return (
         <li
             aria-label={isYou ? 'Your position' : undefined}
@@ -227,25 +219,35 @@ function RankRow({ player, isYou = false }) {
                 {player.rank}
             </span>
 
-            <span
-                aria-hidden="true"
-                className={`grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg border font-mono text-[9px] font-semibold ${
-                    isYou
-                        ? 'border-neon/25 bg-neon/10 text-neon'
-                        : 'border-white/[0.07] bg-white/[0.025] text-white/65'
-                }`}
-            >
-                {player.avatarUrl ? (
-                    <AvatarImage
-                        src={player.avatarUrl}
-                        alt={`${player.name} profile picture`}
-                        className="size-full rounded-lg object-cover"
-                        fallback={player.initials}
-                    />
-                ) : (
-                    player.initials
-                )}
-            </span>
+            {frame ? (
+                <RankAvatar
+                    rank={player.rank}
+                    src={player.avatarUrl}
+                    alt={`${player.name} profile picture`}
+                    initials={player.initials}
+                    size="sm"
+                />
+            ) : (
+                <span
+                    aria-hidden="true"
+                    className={`grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg border font-mono text-[9px] font-semibold ${
+                        isYou
+                            ? 'border-neon/25 bg-neon/10 text-neon'
+                            : 'border-white/[0.07] bg-white/[0.025] text-white/65'
+                    }`}
+                >
+                    {player.avatarUrl ? (
+                        <AvatarImage
+                            src={player.avatarUrl}
+                            alt={`${player.name} profile picture`}
+                            className="size-full rounded-lg object-cover"
+                            fallback={player.initials}
+                        />
+                    ) : (
+                        player.initials
+                    )}
+                </span>
+            )}
 
             <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">

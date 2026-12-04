@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { apiRequest, getStoredUser, getToken, readJson, setStoredUser } from '../lib/api.js'
-import { formatNumber, initials } from '../lib/format.js'
+import { formatNumber, initials, rankFrame } from '../lib/format.js'
 import { ViewError, ViewLoading } from '../components/ViewState.jsx'
+import RankAvatar from '../components/RankAvatar.jsx'
 
 function Profile() {
     const [profileData, setProfileData] = useState(null)
@@ -150,8 +151,10 @@ function Profile() {
         created_at: profileData?.user?.created_at || null,
     }
 
+    const rankLabel = Number.isFinite(Number(user.rank)) ? `#${user.rank}` : 'Unranked'
+
     const stats = [
-        { label: 'Global rank', value: `#${user.rank}`, detail: 'Live standings', icon: RankIcon },
+        { label: 'Global rank', value: rankLabel, detail: 'Live standings', icon: RankIcon },
         { label: 'Total points', value: formatNumber(user.total_points), detail: 'Verified score', icon: SparkIcon },
         { label: 'Challenges solved', value: String(user.solved_count), detail: 'Database solved count', icon: CheckIcon },
         { label: 'Clearance', value: user.role === 'admin' ? 'Admin' : 'Operator', detail: 'Account tier', icon: FlameIcon },
@@ -253,6 +256,8 @@ function ProfileHeader({
     avatarInputRef,
 }) {
     const userInitials = initials(user.username || 'OP')
+    const frame = rankFrame(user.rank)
+    const rankLabel = Number.isFinite(Number(user.rank)) ? `#${user.rank}` : 'Unranked'
 
     return (
         <section className="relative overflow-hidden rounded-2xl border border-neon/20 bg-[#080f0b] p-5 sm:p-6">
@@ -264,7 +269,16 @@ function ProfileHeader({
 
             <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center">
                 <div className="relative shrink-0">
-                    {user.avatar_url ? (
+                    {frame ? (
+                        <RankAvatar
+                            rank={user.rank}
+                            src={user.avatar_url}
+                            alt={`${user.username} profile picture`}
+                            initials={userInitials}
+                            size="lg"
+                            badgePosition="top-right"
+                        />
+                    ) : user.avatar_url ? (
                         <img
                             src={user.avatar_url}
                             alt={`${user.username} profile picture`}
@@ -329,7 +343,7 @@ function ProfileHeader({
                         </span>
                     </div>
                     <p className="mt-1.5 font-mono text-[9px] uppercase tracking-[0.14em] text-muted">
-                        Rank #{user.rank} · {formatNumber(user.total_points)} pts · Joined {memberSince}
+                        Rank {rankLabel} · {formatNumber(user.total_points)} pts · Joined {memberSince}
                     </p>
                     <div className="mt-2 max-w-xl">
                         <p className="text-[12px] leading-relaxed text-muted sm:text-[13px]">
