@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { navigate } from '../navigation.js'
 import { apiRequest, clearSession, getStoredUser } from '../lib/api.js'
 import { formatNumber, initials } from '../lib/format.js'
+import RankAvatar from './RankAvatar.jsx'
 
 const NAV_ITEMS = [
     { label: 'Dashboard', href: '/' },
@@ -24,23 +25,27 @@ function Navbar({ activeItem = 'Dashboard' }) {
     const navItems = isAdmin ? [...NAV_ITEMS, { label: 'Admin', href: '/admin' }] : NAV_ITEMS
     const profileLinks = isAdmin ? [...PROFILE_LINKS, ADMIN_LINK] : PROFILE_LINKS
     const points = Number(authUser?.total_points || 0)
-const [avatarUrl, setAvatarUrl] = useState(authUser?.avatar_url || null)
+    const [avatarUrl, setAvatarUrl] = useState(authUser?.avatar_url || null)
+    const [rank, setRank] = useState(authUser?.rank ?? null)
 
-useEffect(() => {
-    if (!authUser) return
-    let active = true
-    apiRequest('/api/users/me')
-        .then((data) => {
-            if (active) setAvatarUrl(data?.user?.avatar_url || null)
-        })
-        .catch(() => {
-            // Keep the cached avatar URL if the profile request fails.
-        })
-    return () => {
-        active = false
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-}, [authUser?.id])
+    useEffect(() => {
+        if (!authUser) return
+        let active = true
+        apiRequest('/api/users/me')
+            .then((data) => {
+                if (!active) return
+                setAvatarUrl(data?.user?.avatar_url || null)
+                const nextRank = Number(data?.user?.rank)
+                setRank(Number.isFinite(nextRank) ? nextRank : null)
+            })
+            .catch(() => {
+                // Keep the cached avatar/rank if the profile request fails.
+            })
+        return () => {
+            active = false
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [authUser?.id])
 
     const [active, setActive] = useState(activeItem)
     const [mobileOpen, setMobileOpen] = useState(false)
@@ -201,12 +206,12 @@ useEffect(() => {
                                 setProfileOpen((current) => !current)
                                 setMobileOpen(false)
                             }}
-                            className={`flex h-10 items-center gap-2.5 rounded-full border pl-1 pr-2 transition sm:pr-3 ${profileOpen
+                            className={`flex h-10 items-center gap-2.5 rounded-xl border pl-1.5 pr-2.5 transition sm:pr-3 ${profileOpen
                                 ? 'border-neon/30 bg-white/[0.06]'
                                 : 'border-white/10 bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.05]'
                                 }`}
                         >
-                            <Avatar name={displayName} avatarUrl={avatarUrl} />
+                            <Avatar name={displayName} avatarUrl={avatarUrl} rank={rank} />
                             <span className="hidden text-left sm:block">
                                 <span className="block text-[12px] font-medium leading-tight text-white">{displayName}</span>
                                 <span className="block font-mono text-[9px] leading-tight text-muted">
@@ -227,7 +232,7 @@ useEffect(() => {
                             >
                                 <div className="border-b border-white/[0.07] bg-white/[0.02] p-4">
                                     <div className="flex items-center gap-3">
-                                        <Avatar size="lg" name={displayName} avatarUrl={avatarUrl} />
+                                        <Avatar size="lg" name={displayName} avatarUrl={avatarUrl} rank={rank} />
                                         <div className="min-w-0">
                                             <p className="truncate text-sm font-medium text-white">{displayName}</p>
                                             <p className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.12em] text-muted">
@@ -330,7 +335,7 @@ useEffect(() => {
                                 }}
                                 className="flex items-center gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] p-2.5 transition hover:border-white/15 hover:bg-white/[0.04]"
                             >
-                                <Avatar name={displayName} avatarUrl={avatarUrl} />
+                                <Avatar name={displayName} avatarUrl={avatarUrl} rank={rank} />
                                 <span className="min-w-0">
                                     <span className="block text-[13px] font-medium text-white">{displayName}</span>
                                     <span className="block truncate font-mono text-[9px] uppercase tracking-[0.1em] text-muted">
@@ -389,24 +394,38 @@ function AdminIcon({ className }) {
     )
 }
 
-function Avatar({ size = 'sm', name = '', avatarUrl = null }) {
+function Avatar({ size = 'sm', name = '', avatarUrl = null, rank = null }) {
     const avatarInitials = initials(name)
     const [failed, setFailed] = useState(false)
+    const rankNumber = Number(rank)
+    const isTopThree = rankNumber >= 1 && rankNumber <= 3
+    const frameSize = size === 'lg' ? 'md' : 'sm'
+
+    if (isTopThree) {
+        return (
+            <RankAvatar
+                rank={rankNumber}
+                src={avatarUrl}
+                alt={`${name} profile picture`}
+                initials={avatarInitials}
+                size={frameSize}
+            />
+        )
+    }
+
+    const box = size === 'lg' ? 'size-10 text-[11px]' : 'size-8 text-[10px]'
 
     return (
-        <span
-            aria-hidden="true"
-            className={`relative inline-grid shrink-0 ${size === 'lg' ? 'size-10' : 'size-8'}`}
-        >
+        <span aria-hidden="true" className={`relative inline-grid shrink-0 ${size === 'lg' ? 'size-10' : 'size-8'}`}>
             <span
-                className={`grid h-full w-full place-items-center overflow-hidden rounded-full border border-neon/25 bg-[#0d1a11] font-mono font-semibold text-neon shadow-[inset_0_0_14px_rgba(115,247,109,0.1)] ${size === 'lg' ? 'text-[11px]' : 'text-[10px]'}`}
+                className={`grid h-full w-full place-items-center overflow-hidden rounded-lg border border-white/[0.08] bg-[#0d1a11] font-mono font-semibold text-white/75 ${box}`}
             >
                 {avatarUrl && !failed ? (
                     <img
                         src={avatarUrl}
                         alt={`${name} profile picture`}
                         onError={() => setFailed(true)}
-                        className="size-full rounded-full object-cover"
+                        className="h-full w-full object-cover"
                     />
                 ) : (
                     avatarInitials
