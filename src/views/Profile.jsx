@@ -260,8 +260,8 @@ function ProfileHeader({
     const rankLabel = Number.isFinite(Number(user.rank)) ? `#${user.rank}` : 'Unranked'
 
     return (
-        <section className="relative overflow-hidden rounded-2xl border border-neon/20 bg-[#080f0b] p-5 sm:p-6">
-            <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+        <section className="relative rounded-2xl border border-neon/20 bg-[#080f0b] p-5 sm:p-6">
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
                 <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_120%_at_100%_0%,rgba(115,247,109,0.13),transparent_60%)]" />
                 <div className="bg-grid absolute inset-y-0 right-0 w-56 opacity-20 [mask-image:linear-gradient(to_left,#000,transparent)]" />
                 <span className="absolute -right-1 -top-12 select-none font-mono text-[130px] leading-none text-neon/[0.045]">{userInitials}</span>
@@ -276,7 +276,6 @@ function ProfileHeader({
                             alt={`${user.username} profile picture`}
                             initials={userInitials}
                             size="lg"
-                            badgePosition="top-right"
                         />
                     ) : user.avatar_url ? (
                         <img
@@ -293,7 +292,7 @@ function ProfileHeader({
                         type="button"
                         onClick={onPickAvatar}
                         disabled={avatarBusy}
-                        className="absolute -bottom-1 -right-1 grid size-7 place-items-center rounded-full border border-neon/30 bg-[#0d1a11] text-neon transition hover:bg-neon/10 disabled:opacity-60"
+                        className="absolute -bottom-1 -right-1 z-20 grid size-7 place-items-center rounded-full border border-neon/30 bg-[#0d1a11] text-neon transition hover:bg-neon/10 disabled:opacity-60"
                         title="Change profile picture"
                         aria-label="Change profile picture"
                     >

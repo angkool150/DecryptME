@@ -139,11 +139,10 @@ function Leaderboard() {
 
 function PodiumCard({ player }) {
     const isLeader = player.rank === 1
-    const frame = rankFrame(player.rank)
 
     return (
         <article
-            className={`relative overflow-hidden rounded-2xl border p-4 backdrop-blur-sm sm:p-5 ${
+            className={`relative rounded-2xl border p-4 backdrop-blur-sm sm:p-5 ${
                 isLeader
                     ? 'border-neon/30 bg-neon/[0.045] shadow-[0_0_50px_-20px_rgba(115,247,109,0.35)]'
                     : 'border-white/[0.07] bg-[#080d0a]/80'

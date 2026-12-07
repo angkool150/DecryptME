@@ -396,20 +396,23 @@ function Avatar({ size = 'sm', name = '', avatarUrl = null }) {
     return (
         <span
             aria-hidden="true"
-            className={`relative grid shrink-0 place-items-center overflow-hidden rounded-full border border-neon/25 bg-[#0d1a11] font-mono font-semibold text-neon shadow-[inset_0_0_14px_rgba(115,247,109,0.1)] ${size === 'lg' ? 'size-10 text-[11px]' : 'size-8 text-[10px]'
-                }`}
+            className={`relative inline-grid shrink-0 ${size === 'lg' ? 'size-10' : 'size-8'}`}
         >
-            {avatarUrl && !failed ? (
-                <img
-                    src={avatarUrl}
-                    alt={`${name} profile picture`}
-                    onError={() => setFailed(true)}
-                    className="size-full rounded-full object-cover"
-                />
-            ) : (
-                avatarInitials
-            )}
-            <span className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-[#050806] bg-neon" />
+            <span
+                className={`grid h-full w-full place-items-center overflow-hidden rounded-full border border-neon/25 bg-[#0d1a11] font-mono font-semibold text-neon shadow-[inset_0_0_14px_rgba(115,247,109,0.1)] ${size === 'lg' ? 'text-[11px]' : 'text-[10px]'}`}
+            >
+                {avatarUrl && !failed ? (
+                    <img
+                        src={avatarUrl}
+                        alt={`${name} profile picture`}
+                        onError={() => setFailed(true)}
+                        className="size-full rounded-full object-cover"
+                    />
+                ) : (
+                    avatarInitials
+                )}
+            </span>
+            <span className="absolute -bottom-0.5 -right-0.5 z-10 size-2.5 rounded-full border-2 border-[#050806] bg-neon" />
         </span>
     )
 }
