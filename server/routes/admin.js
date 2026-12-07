@@ -981,6 +981,150 @@ router.delete('/announcements/:id', async (req, res) => {
 })
 
 // ============================================================
+// Problem reports
+// ============================================================
+router.get('/reports', async (req, res) => {
+    const { limit, offset } = parsePagination(req.query, { defaultLimit: 50, maxLimit: 200 })
+    const status = cleanText(req.query.status, 20)
+    const category = cleanText(req.query.category, 40)
+
+    const where = []
+    const params = []
+    if (status) {
+        where.push('r.status = ?')
+        params.push(status)
+    }
+    if (category) {
+        where.push('r.category = ?')
+        params.push(category)
+    }
+    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : ''
+
+    try {
+        const [rows] = await pool.query(
+            `SELECT r.id, r.user_id, r.category, r.subject, r.description, r.page_url,
+                    r.status, r.priority, r.admin_note, r.resolved_by, r.resolved_at,
+                    r.created_at, r.updated_at,
+                    u.username AS reporter, a.username AS resolver
+             FROM reports r
+             LEFT JOIN users u ON u.id = r.user_id
+             LEFT JOIN users a ON a.id = r.resolved_by
+             ${whereSql}
+             ORDER BY r.created_at DESC
+             LIMIT ? OFFSET ?`,
+            [...params, limit, offset]
+        )
+        const [countRows] = await pool.query(
+            `SELECT COUNT(*) AS total FROM reports r ${whereSql}`,
+            params
+        )
+        const [statusRows] = await pool.query(
+            `SELECT
+                COUNT(*) FILTER (WHERE status = 'open') AS open_count,
+                COUNT(*) FILTER (WHERE status = 'in_progress') AS in_progress_count,
+                COUNT(*) FILTER (WHERE status IN ('resolved', 'closed')) AS resolved_count
+             FROM reports`
+        )
+        return res.json({
+            reports: rows,
+            total: Number(countRows[0]?.total || 0),
+            counts: {
+                open: Number(statusRows[0]?.open_count || 0),
+                in_progress: Number(statusRows[0]?.in_progress_count || 0),
+                resolved: Number(statusRows[0]?.resolved_count || 0),
+            },
+            limit,
+            offset,
+        })
+    } catch (err) {
+        return serverError(res, err, '[admin/reports]')
+    }
+})
+
+router.patch('/reports/:id', async (req, res) => {
+    const id = toNumber(req.params.id)
+    if (!id) return res.status(400).json({ error: 'Invalid report id.' })
+
+    const hasStatus = req.body?.status !== undefined
+    const hasPriority = req.body?.priority !== undefined
+    const hasNote = req.body?.admin_note !== undefined
+    const status = hasStatus ? cleanText(req.body.status, 20) : null
+    const priority = hasPriority ? cleanText(req.body.priority, 20) : null
+    const adminNote = hasNote ? cleanText(req.body.admin_note, 5000) : null
+
+    if (!hasStatus && !hasPriority && !hasNote) {
+        return res.status(400).json({ error: 'Nothing to update.' })
+    }
+    if (hasStatus && !['open', 'in_progress', 'resolved', 'closed'].includes(status)) {
+        return res.status(400).json({ error: 'Invalid status.' })
+    }
+    if (hasPriority && !['low', 'normal', 'high'].includes(priority)) {
+        return res.status(400).json({ error: 'Invalid priority.' })
+    }
+
+    const sets = []
+    const params = []
+    if (hasStatus) {
+        sets.push('status = ?')
+        params.push(status)
+        if (status === 'resolved' || status === 'closed') {
+            sets.push('resolved_by = ?')
+            params.push(req.admin.id)
+            sets.push('resolved_at = NOW()')
+        } else {
+            sets.push('resolved_by = NULL')
+            sets.push('resolved_at = NULL')
+        }
+    }
+    if (hasPriority) {
+        sets.push('priority = ?')
+        params.push(priority)
+    }
+    if (hasNote) {
+        sets.push('admin_note = ?')
+        params.push(adminNote || null)
+    }
+    sets.push('updated_at = NOW()')
+    params.push(id)
+
+    try {
+        const [result] = await pool.query(
+            `UPDATE reports SET ${sets.join(', ')} WHERE id = ?`,
+            params
+        )
+        if (!result.affectedRows) return res.status(404).json({ error: 'Report not found.' })
+
+        await writeAudit(req, {
+            action: 'report.update',
+            entityType: 'report',
+            entityId: id,
+            details: { status: status ?? undefined, priority: priority ?? undefined },
+        })
+        return res.json({ ok: true })
+    } catch (err) {
+        return serverError(res, err, '[admin/reports/update]')
+    }
+})
+
+router.delete('/reports/:id', async (req, res) => {
+    const id = toNumber(req.params.id)
+
+    try {
+        const [result] = await pool.query('DELETE FROM reports WHERE id = ?', [id])
+        if (!result.affectedRows) return res.status(404).json({ error: 'Report not found.' })
+
+        await writeAudit(req, {
+            action: 'report.delete',
+            entityType: 'report',
+            entityId: id,
+        })
+        return res.json({ ok: true })
+    } catch (err) {
+        return serverError(res, err, '[admin/reports/delete]')
+    }
+})
+
+// ============================================================
 // Audit logs
 // ============================================================
 router.get('/audit-logs', async (req, res) => {

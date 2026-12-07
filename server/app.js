@@ -13,6 +13,7 @@ import userRoutes from './routes/users.js'
 import adminRoutes from './routes/admin.js'
 import presenceRoutes from './routes/presence.js'
 import announcementRoutes from './routes/announcements.js'
+import reportRoutes from './routes/reports.js'
 
 const app = express()
 
@@ -27,6 +28,7 @@ app.use('/api/users', userRoutes)
 app.use('/api/admin', adminRoutes)
 app.use('/api/presence', presenceRoutes)
 app.use('/api/announcements', announcementRoutes)
+app.use('/api/reports', reportRoutes)
 
 // Health check endpoint
 app.get('/api/health', async (_req, res) => {

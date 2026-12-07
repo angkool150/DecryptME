@@ -14,6 +14,7 @@ const NAV_ITEMS = [
 
 const PROFILE_LINKS = [
     { label: 'Profile', hint: 'View operator card', href: '/profile', icon: UserIcon },
+    { label: 'Report a problem', hint: 'Send feedback to the team', href: '/report', icon: ReportIcon },
 ]
 
 const ADMIN_LINK = { label: 'Admin console', hint: 'Manage the platform', href: '/admin', icon: AdminIcon }
@@ -344,6 +345,20 @@ function Navbar({ activeItem = 'Dashboard' }) {
                                 </span>
                                 <ArrowUpRightIcon className="ml-auto size-4 text-muted/60" />
                             </a>
+
+                            <a
+                                href="/report"
+                                onClick={(event) => {
+                                    event.preventDefault()
+                                    setMobileOpen(false)
+                                    navigate('/report')
+                                }}
+                                className="mt-2 flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[12.5px] font-medium text-muted transition hover:bg-white/[0.04] hover:text-white"
+                            >
+                                <ReportIcon className="size-4" />
+                                Report a problem
+                                <ArrowUpRightIcon className="ml-auto size-4 opacity-40" />
+                            </a>
                         </div>
                     </nav>
                 </div>
@@ -519,6 +534,26 @@ function UserIcon({ className }) {
         >
             <circle cx="12" cy="8" r="3.5" />
             <path d="M4.8 20a7.2 7.2 0 0 1 14.4 0" />
+        </svg>
+    )
+}
+
+function ReportIcon({ className }) {
+    return (
+        <svg
+            className={className}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+        >
+            <path d="M5 4h11l-1.5 4L16 12H5V4Z" />
+            <path d="M5 12v8" />
+            <path d="M19 16v3" />
+            <circle cx="19" cy="13" r="1" />
         </svg>
     )
 }

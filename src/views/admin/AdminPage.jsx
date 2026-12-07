@@ -9,6 +9,7 @@ import ChallengesSection from './ChallengesSection.jsx'
 import SubmissionsSection from './SubmissionsSection.jsx'
 import PresenceSection from './PresenceSection.jsx'
 import AnnouncementsSection from './AnnouncementsSection.jsx'
+import ReportsSection from './ReportsSection.jsx'
 import AuditLogsSection from './AuditLogsSection.jsx'
 import UsersSection from './UsersSection.jsx'
 
@@ -18,6 +19,7 @@ const SECTIONS = [
     { id: 'submissions', label: 'Submissions', hint: 'Solvers & attempts', icon: FlagIcon },
     { id: 'presence', label: 'Online users', hint: 'Heartbeat monitor', icon: PulseIcon },
     { id: 'announcements', label: 'Announcements', hint: 'Student notices', icon: MegaphoneIcon },
+    { id: 'reports', label: 'Reports', hint: 'Problem inbox', icon: ReportIcon },
     { id: 'audit', label: 'Audit logs', hint: 'Admin trail', icon: ShieldIcon },
     { id: 'users', label: 'Users', hint: 'Roles & access', icon: UsersIcon },
 ]
@@ -211,6 +213,7 @@ function AdminPage() {
                     {active === 'submissions' ? <SubmissionsSection /> : null}
                     {active === 'presence' ? <PresenceSection /> : null}
                     {active === 'announcements' ? <AnnouncementsSection onDataChanged={() => loadOverview(true)} /> : null}
+                    {active === 'reports' ? <ReportsSection onDataChanged={() => loadOverview(true)} /> : null}
                     {active === 'audit' ? <AuditLogsSection /> : null}
                     {active === 'users' ? <UsersSection onDataChanged={() => loadOverview(true)} /> : null}
 
@@ -264,6 +267,17 @@ function MegaphoneIcon({ className }) {
         <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M4 10v4a1 1 0 0 0 1 1h2l8 4V5L7 9H5a1 1 0 0 0-1 1Z" />
             <path d="M18 9a4 4 0 0 1 0 6" />
+        </svg>
+    )
+}
+
+function ReportIcon({ className }) {
+    return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M5 4h11l-1.5 4L16 12H5V4Z" />
+            <path d="M5 12v8" />
+            <path d="M19 16v3" />
+            <circle cx="19" cy="13" r="1" />
         </svg>
     )
 }

@@ -90,7 +90,7 @@ The app keeps the SPA auth model: log in through `POST /api/auth/login`, store t
 
 ## Database notes
 
-The runtime uses **PostgreSQL** (`pg` in `server/db.js`) with Supabase Auth and Storage. `database/schema.sql`, `database/admin_features.sql`, and `database/seed.sql` are legacy **MySQL** scripts from before the migration; they are not compatible with PostgreSQL and are not run by the app. Do not execute them against a Supabase database. `database/supabase_bio.sql` is PostgreSQL and applies profile bio rules. The seeded legacy images are available under `public/assets/`.
+The runtime uses **PostgreSQL** (`pg` in `server/db.js`) with Supabase Auth and Storage. `database/schema.sql`, `database/admin_features.sql`, and `database/seed.sql` are legacy **MySQL** scripts from before the migration; they are not compatible with PostgreSQL and are not run by the app. Do not execute them against a Supabase database. `database/supabase_bio.sql` is PostgreSQL and applies profile bio rules. `database/reports.sql` adds the `reports` table used by the “Report a problem” feature — run it in the Supabase SQL editor. The seeded legacy images are available under `public/assets/`.
 
 ## Limitations to be aware of
 
