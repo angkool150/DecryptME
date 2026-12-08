@@ -90,6 +90,28 @@
     animation: confetti-burst var(--duration) cubic-bezier(0.16, 0.84, 0.32, 1) var(--delay) forwards;
   }
 
+  .achievement-gold-sheen {
+    position: absolute;
+    inset: -40% -20%;
+    pointer-events: none;
+    background: linear-gradient(115deg, transparent 35%, rgba(255, 244, 200, 0.0) 42%, rgba(255, 232, 140, 0.22) 50%, rgba(255, 244, 200, 0.0) 58%, transparent 65%);
+    transform: translateX(-35%);
+    animation: achievement-sheen 4.8s ease-in-out infinite;
+    mix-blend-mode: screen;
+  }
+
+  .achievement-particle {
+    position: absolute;
+    border-radius: 9999px;
+    pointer-events: none;
+    background: radial-gradient(circle, rgba(255, 251, 235, 1) 0%, rgba(250, 204, 21, 0.95) 38%, rgba(245, 158, 11, 0.0) 100%);
+    box-shadow: 0 0 8px rgba(250, 204, 21, 0.9), 0 0 16px rgba(245, 158, 11, 0.45);
+    opacity: 0;
+    animation-name: achievement-particle-float;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+  }
+
   .rank-ambient {
     position: absolute;
     inset: -38%;
@@ -539,6 +561,43 @@
   }
 }
 
+@keyframes achievement-sheen {
+  0%,
+  100% {
+    transform: translateX(-35%);
+    opacity: 0.2;
+  }
+
+  45% {
+    opacity: 0.8;
+  }
+
+  50% {
+    transform: translateX(35%);
+    opacity: 0.25;
+  }
+}
+
+@keyframes achievement-particle-float {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.7);
+    opacity: 0;
+  }
+
+  15% {
+    opacity: 1;
+  }
+
+  75% {
+    opacity: 0.75;
+  }
+
+  100% {
+    transform: translate3d(2px, -16px, 0) scale(0.25);
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
 
   .animate-blink,
@@ -549,7 +608,9 @@
   .rank-ambient::after,
   .rank-effect-particle,
   .rank-flame,
-  .rank-bolt {
+  .rank-bolt,
+  .achievement-gold-sheen,
+  .achievement-particle {
     animation: none !important;
   }
 

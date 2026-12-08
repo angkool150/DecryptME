@@ -12,6 +12,7 @@ import { flagRateLimiter } from '../middleware/rateLimit.js'
 import { withSignedUrls } from '../lib/storage.js'
 import { parseStepContent } from '../lib/steps.js'
 import { getActiveSession } from '../lib/sessions.js'
+import { syncUserAchievements } from '../lib/achievements.js'
 
 const router = Router()
 
@@ -156,10 +157,13 @@ router.post('/:slug/submit', requireAuth, flagRateLimiter, async (req, res) => {
             await pool.query('SELECT * FROM award_challenge_points(?, ?)', [req.user.userId, challenge.id])
         } catch (procErr) {
             if (procErr.message?.includes('already solved') || procErr.code === '23505') {
+                await syncUserAchievements(req.user.userId).catch(() => {})
                 return res.json({ correct: true, already_solved: true, message: 'Already solved!' })
             }
             throw procErr
         }
+
+        await syncUserAchievements(req.user.userId).catch(() => {})
 
         return res.json({
             correct: true,

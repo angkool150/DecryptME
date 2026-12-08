@@ -6,6 +6,7 @@ import pool from '../db.js'
 import { requireAuth } from '../middleware/auth.js'
 import { validateUsername } from '../lib/validate.js'
 import { deleteStorageObject, normalizeStorageInput, signStorageKey, uploadStorageObject, withSignedUrls } from '../lib/storage.js'
+import { syncUserAchievements } from '../lib/achievements.js'
 
 const router = Router()
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024
@@ -102,7 +103,9 @@ router.get('/me', requireAuth, async (req, res) => {
             [userId]
         )
 
-        // 5. Achievements (all achievements with unlocked status for this user)
+        // 5. Achievements (sync supported awards, then return status for this user)
+        await syncUserAchievements(userId).catch(() => {})
+
         const [achievements] = await pool.query(
             `SELECT a.id, a.code, a.name, a.description, a.criteria,
                     (ua.unlocked_at IS NOT NULL) AS unlocked,

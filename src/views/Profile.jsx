@@ -451,6 +451,14 @@ function OperatorDetails({ details }) {
     )
 }
 
+const ACHIEVEMENT_PARTICLES = [
+    { left: '12%', top: '72%', delay: '0s', duration: '2.8s', size: 3 },
+    { left: '82%', top: '22%', delay: '0.5s', duration: '3.2s', size: 2 },
+    { left: '72%', top: '78%', delay: '1s', duration: '2.6s', size: 3 },
+    { left: '24%', top: '18%', delay: '1.4s', duration: '3.4s', size: 2 },
+    { left: '88%', top: '58%', delay: '1.9s', duration: '3s', size: 2 },
+]
+
 function Achievements({ achievements }) {
     const unlockedCount = achievements.filter((a) => a.unlocked).length
     return (
@@ -460,7 +468,7 @@ function Achievements({ achievements }) {
                     <h2 className="text-[14px] font-semibold text-white">Achievements</h2>
                     <p className="mt-1 text-[11px] text-muted">Milestones unlocked in database.</p>
                 </div>
-                <span className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.14em] text-muted">
+                <span className="rounded-full border border-yellow-400/20 bg-yellow-400/[0.06] px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.14em] text-yellow-200/80">
                     {unlockedCount} / {achievements.length}
                 </span>
             </div>
@@ -468,15 +476,52 @@ function Achievements({ achievements }) {
                 {achievements.map((badge) => {
                     const isLocked = !badge.unlocked
                     return (
-                        <article key={badge.id} className={`rounded-xl border p-3 ${isLocked ? 'border-white/[0.05] bg-white/[0.015]' : 'border-neon/15 bg-neon/[0.035]'}`}>
-                            <div className="flex items-center justify-between gap-2">
-                                <span aria-hidden="true" className={`grid size-7 place-items-center rounded-lg border font-mono text-[8px] font-semibold ${isLocked ? 'border-white/[0.06] bg-white/[0.02] text-muted' : 'border-neon/25 bg-neon/10 text-neon'}`}>
+                        <article
+                            key={badge.id}
+                            className={`relative overflow-hidden rounded-xl border p-3 ${
+                                isLocked
+                                    ? 'border-white/[0.05] bg-white/[0.015]'
+                                    : 'border-yellow-400/25 bg-[linear-gradient(180deg,rgba(255,215,120,0.10),rgba(120,78,10,0.06))] shadow-[0_0_0_1px_rgba(250,204,21,0.08),0_10px_30px_rgba(120,78,10,0.18)]'
+                            }`}
+                        >
+                            {!isLocked ? (
+                                <>
+                                    <span aria-hidden="true" className="achievement-gold-sheen" />
+                                    {ACHIEVEMENT_PARTICLES.map((p, i) => (
+                                        <span
+                                            key={i}
+                                            aria-hidden="true"
+                                            className="achievement-particle"
+                                            style={{
+                                                left: p.left,
+                                                top: p.top,
+                                                width: p.size,
+                                                height: p.size,
+                                                animationDelay: p.delay,
+                                                animationDuration: p.duration,
+                                            }}
+                                        />
+                                    ))}
+                                </>
+                            ) : null}
+
+                            <div className="relative flex items-center justify-between gap-2">
+                                <span
+                                    aria-hidden="true"
+                                    className={`grid size-7 place-items-center rounded-lg border font-mono text-[8px] font-semibold ${
+                                        isLocked
+                                            ? 'border-white/[0.06] bg-white/[0.02] text-muted'
+                                            : 'border-yellow-300/35 bg-yellow-400/12 text-yellow-200 shadow-[0_0_14px_rgba(250,204,21,0.22)]'
+                                    }`}
+                                >
                                     {badge.code}
                                 </span>
-                                <span className={`font-mono text-[7px] uppercase tracking-[0.12em] ${isLocked ? 'text-muted' : 'text-neon/70'}`}>{isLocked ? 'Locked' : 'Earned'}</span>
+                                <span className={`font-mono text-[7px] uppercase tracking-[0.12em] ${isLocked ? 'text-muted' : 'text-yellow-200/80'}`}>
+                                    {isLocked ? 'Locked' : 'Earned'}
+                                </span>
                             </div>
-                            <h3 className={`mt-2.5 text-[11px] font-medium ${isLocked ? 'text-white/50' : 'text-white/85'}`}>{badge.name}</h3>
-                            <p className="mt-0.5 text-[9px] leading-relaxed text-muted">{badge.description}</p>
+                            <h3 className={`relative mt-2.5 text-[11px] font-medium ${isLocked ? 'text-white/50' : 'text-yellow-50'}`}>{badge.name}</h3>
+                            <p className={`relative mt-0.5 text-[9px] leading-relaxed ${isLocked ? 'text-muted' : 'text-yellow-100/55'}`}>{badge.description}</p>
                         </article>
                     )
                 })}
