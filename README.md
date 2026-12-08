@@ -56,7 +56,7 @@ A CTF platform built with **Next.js 16** (App Router), **React 19**, **Tailwind 
 
 ## Authentication
 
-The app keeps the SPA auth model: log in through `POST /api/auth/login`, store the JWT in `localStorage` as `auth_token`, and send it as an `Authorization: Bearer <token>` header. The authenticated layout (`src/components/AppShell.jsx`) redirects to `/login` when no token is present. Google sign-in, email verification, and password reset use the Supabase browser client configured by `NEXT_PUBLIC_SUPABASE_*`.
+The app keeps the SPA auth model: log in through `POST /api/auth/login`, store the returned session token in `localStorage` as `auth_token`, and send it as an `Authorization: Bearer <token>` header. The server stores only a SHA-256 hash in `public.user_sessions`, validates it on protected requests, and revokes it on logout. The authenticated layout (`src/components/AppShell.jsx`) redirects to `/login` when no token is present. Google sign-in, email verification, and password reset use the Supabase browser client configured by `NEXT_PUBLIC_SUPABASE_*`.
 
 ## Deploying to Vercel
 
@@ -78,7 +78,7 @@ The app keeps the SPA auth model: log in through `POST /api/auth/login`, store t
    | `NEXT_PUBLIC_SUPABASE_URL` | Browser | Also set at build time (Vercel applies variables to builds). |
    | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Browser | Publishable/anon key; safe to expose. |
 
-   Optional: `JWT_EXPIRES_IN`, `DB_SSL`, `DB_POOL_MAX`, `SUPABASE_SIGNED_URL_TTL`, `AUTH_RATE_WINDOW_MS`, `AUTH_RATE_MAX`.
+   Optional: `JWT_EXPIRES_IN`, `DB_SSL`, `DB_POOL_MAX`, `SUPABASE_SIGNED_URL_TTL`, `AUTH_RATE_WINDOW_MS`, `AUTH_RATE_MAX`, `FLAG_RATE_MAX` (default `5`), `FLAG_RATE_WINDOW_MS` (default `60000`).
 
 4. In Supabase, allow your production domain and callback URLs:
    - Site URL: `https://<your-domain>`
@@ -90,10 +90,11 @@ The app keeps the SPA auth model: log in through `POST /api/auth/login`, store t
 
 ## Database notes
 
-The runtime uses **PostgreSQL** (`pg` in `server/db.js`) with Supabase Auth and Storage. `database/schema.sql`, `database/admin_features.sql`, and `database/seed.sql` are legacy **MySQL** scripts from before the migration; they are not compatible with PostgreSQL and are not run by the app. Do not execute them against a Supabase database. `database/supabase_bio.sql` is PostgreSQL and applies profile bio rules. `database/reports.sql` adds the `reports` table used by the “Report a problem” feature — run it in the Supabase SQL editor. The seeded legacy images are available under `public/assets/`.
+The runtime uses **PostgreSQL** (`pg` in `server/db.js`) with Supabase Auth and Storage. `database/schema.sql`, `database/admin_features.sql`, and `database/seed.sql` are legacy **MySQL** scripts from before the migration; they are not compatible with PostgreSQL and are not run by the app. Do not execute them against a Supabase database. `database/supabase_bio.sql` is PostgreSQL and applies profile bio rules. `database/reports.sql` adds the `reports` table used by the “Report a problem” feature — run it in the Supabase SQL editor. `database/user_sessions.sql` adds the `user_sessions` table used for database-backed login session tokens — run it in the Supabase SQL editor before using the new session auth. The seeded legacy images are available under `public/assets/`.
 
 ## Limitations to be aware of
 
-- The auth rate limiter uses an in-memory map, so limits are per serverless instance rather than shared across all users.
+- The auth and flag-submission rate limiters use in-memory maps, so limits are per serverless instance rather than shared across all users.
+- Flag submissions are limited to 5 attempts per user, then a 60 second cooldown (admins included). The challenge modal shows a live countdown while the cooldown is active.
 - Presence and the signed-URL cache are also per-instance; this does not affect correctness.
 - CORS currently allows any origin. The API authenticates with a bearer token rather than cookies, but you can restrict it in `server/app.js` if you need a strict origin allowlist.

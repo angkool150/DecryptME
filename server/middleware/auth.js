@@ -1,57 +1,52 @@
 // server/middleware/auth.js
 // Protects routes — attach to any endpoint that requires login.
-//
-// Supabase stores administrators in the `users` table with role = 'admin'
-// (there is no separate `admins` table), so every account is resolved from one
-// place.
+// Authentication uses an opaque, database-backed session token sent as a Bearer token.
 
-import jwt from 'jsonwebtoken'
 import { serverError } from '../lib/errors.js'
-import pool from '../db.js'
+import { getActiveSession, touchSession } from '../lib/sessions.js'
+
+function readBearer(req) {
+    const header = req.headers.authorization
+    if (!header?.startsWith('Bearer ')) return null
+    const token = header.slice(7).trim()
+    return token || null
+}
 
 export async function requireAuth(req, res, next) {
-    const header = req.headers.authorization
-    if (!header?.startsWith('Bearer ')) {
+    const token = readBearer(req)
+    if (!token) {
         return res.status(401).json({ error: 'Not authenticated.' })
     }
 
     try {
-        const decoded = jwt.verify(header.slice(7), process.env.JWT_SECRET)
-        const id = decoded.id ?? decoded.userId
-        const account = decoded.account || (decoded.role === 'admin' ? 'admin' : 'user')
+        const session = await getActiveSession(token)
+        if (!session) {
+            return res.status(401).json({ error: 'Session invalid or expired.' })
+        }
 
-        const [rows] = await pool.query(
-            'SELECT id, username, role, is_active FROM users WHERE id = ?',
-            [id]
-        )
-
-        const user = rows[0]
-        if (!user || !user.is_active) {
+        if (!session.is_active) {
             return res.status(401).json({ error: 'Account is not active.' })
         }
 
-        if (account === 'admin' && user.role !== 'admin') {
-            return res.status(401).json({ error: 'Account is not active.' })
-        }
-
+        const account = session.role === 'admin' ? 'admin' : 'user'
         req.user = {
-            ...decoded,
-            account: user.role === 'admin' ? 'admin' : 'user',
-            id: user.id,
-            userId: user.id,
-            username: user.username,
-            role: user.role || 'user',
+            account,
+            id: session.id,
+            userId: session.id,
+            username: session.username,
+            role: session.role || 'user',
+        }
+        req.auth = { sessionId: session.session_id, token }
+
+        if (account === 'admin') {
+            req.admin = { id: session.id, username: session.username, role: 'admin', is_active: true }
         }
 
-        if (user.role === 'admin') {
-            req.admin = { id: user.id, username: user.username, role: 'admin', is_active: true }
-        }
+        // Best-effort activity touch; throttled in SQL to avoid a write on every request.
+        touchSession(session.session_id).catch(() => {})
 
         return next()
     } catch (err) {
-        if (err?.name === 'JsonWebTokenError' || err?.name === 'TokenExpiredError') {
-            return res.status(401).json({ error: 'Token invalid or expired.' })
-        }
         return serverError(res, err, '[requireAuth]')
     }
 }

@@ -1,9 +1,9 @@
 // server/routes/auth.js
-// POST /api/auth/login            — validates credentials, returns JWT
+// POST /api/auth/login            — validates credentials, creates a session, returns session token
 // POST /api/auth/register         — reserves account (inactive) + stores bcrypt hash; client triggers Supabase verification email
-// POST /api/auth/sync             — verifies Supabase access token, activates/links public.users, returns JWT
+// POST /api/auth/sync             — verifies Supabase access token, activates/links public.users, creates a session
 // POST /api/auth/reset-password   — verifies recovery access token and sets bcrypt hash in public.users
-// POST /api/auth/logout           — clears presence
+// POST /api/auth/logout           — revokes the current session and clears presence
 // GET  /api/auth/stats            — public stats
 //
 // Security: all DB access is parameterized, inputs are validated/length-limited,
@@ -12,13 +12,13 @@
 import { Router } from 'express'
 import { serverError } from '../lib/errors.js'
 import bcrypt from 'bcryptjs'
-import jwt from 'jsonwebtoken'
 import crypto from 'crypto'
 import pool from '../db.js'
 import { requireAuth } from '../middleware/auth.js'
 import { loginRateLimiter, authActionRateLimiter, resetLoginRateLimit } from '../middleware/rateLimit.js'
 import { writeAudit } from '../lib/audit.js'
 import { getSupabaseAdmin, getSupabaseUserFromAccessToken, isSupabaseAdminConfigured } from '../lib/supabase-admin.js'
+import { createSession, revokeAllUserSessions, revokeSessionByToken } from '../lib/sessions.js'
 import {
     asTrimmedString,
     validateEmail,
@@ -28,14 +28,6 @@ import {
 } from '../lib/validate.js'
 
 const router = Router()
-
-function signAppToken(user) {
-    return jwt.sign(
-        { account: 'user', id: user.id, userId: user.id, username: user.username, role: user.role || 'user' },
-        process.env.JWT_SECRET,
-        { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
-    )
-}
 
 function publicUserPayload(user) {
     return {
@@ -128,7 +120,7 @@ router.get('/stats', async (_req, res) => {
             flagsCaptured: Number(flagsCaptured || 0),
         })
     } catch (err) {
-                return serverError(res, err, '[auth/stats]')
+        return serverError(res, err, '[auth/stats]')
     }
 })
 
@@ -183,9 +175,10 @@ router.post('/login', loginRateLimiter, async (req, res) => {
             })
         }
 
-        return res.json({ token: signAppToken(user), user: publicUserPayload(user) })
+        const session = await createSession({ userId: user.id, req })
+        return res.json({ token: session.token, user: publicUserPayload(user) })
     } catch (err) {
-                return serverError(res, err, '[auth/login]')
+        return serverError(res, err, '[auth/login]')
     }
 })
 
@@ -235,12 +228,12 @@ router.post('/register', authActionRateLimiter, async (req, res) => {
         return res.status(201).json({ ok: true, pending: true, message: 'Check your email to verify your account.' })
     } catch (err) {
         if (err?.code === '23505') return res.status(409).json({ error: 'Username or email is already in use.' })
-                return serverError(res, err, '[auth/register]')
+        return serverError(res, err, '[auth/register]')
     }
 })
 
 // Verifies a Supabase session (email confirmation, OAuth, or recovery) and
-// bridges it to a local app user + custom JWT.
+// bridges it to a local app user + app session token.
 router.post('/sync', authActionRateLimiter, async (req, res) => {
     const accessToken = asTrimmedString(req.body?.accessToken, 4096)
     if (!accessToken) return res.status(400).json({ error: 'Missing session.' })
@@ -282,10 +275,11 @@ router.post('/sync', authActionRateLimiter, async (req, res) => {
         await pool.query('UPDATE users SET last_seen_at = NOW() WHERE id = ?', [user.id])
         await upsertPresenceLogin(user.id)
 
-        return res.json({ token: signAppToken(user), user: publicUserPayload(user) })
+        const session = await createSession({ userId: user.id, req })
+        return res.json({ token: session.token, user: publicUserPayload(user) })
     } catch (err) {
         if (err?.code === '23505') return res.status(409).json({ error: 'Could not create account. Try a different username.' })
-                return serverError(res, err, '[auth/sync]')
+        return serverError(res, err, '[auth/sync]')
     }
 })
 
@@ -302,24 +296,31 @@ router.post('/reset-password', authActionRateLimiter, async (req, res) => {
     try {
         const email = String(sbUser.email).toLowerCase()
         const hash = await bcrypt.hash(passwordResult.value, 12)
-        const [result] = await pool.query(
-            'UPDATE users SET password_hash = ?, is_active = TRUE WHERE lower(email) = lower(?)',
+        const [updated] = await pool.query(
+            'UPDATE users SET password_hash = ?, is_active = TRUE WHERE lower(email) = lower(?) RETURNING id',
             [hash, email]
         )
 
-        if (!result.affectedRows) {
+        let userId = updated[0]?.id
+        if (!updated.affectedRows) {
             // User authenticated via Supabase but has no local row (edge case).
             const username = await uniqueUsername(email.split('@')[0])
-            await pool.query(
+            const [inserted] = await pool.query(
                 `INSERT INTO users (username, email, password_hash, role, is_active)
-                 VALUES (?, ?, ?, 'user', TRUE)`,
+                 VALUES (?, ?, ?, 'user', TRUE)
+                 RETURNING id`,
                 [username, email, hash]
             )
+            userId = inserted[0]?.id
+        }
+
+        if (userId) {
+            await revokeAllUserSessions(userId)
         }
 
         return res.json({ ok: true, message: 'Password updated. You can sign in now.' })
     } catch (err) {
-                return serverError(res, err, '[auth/reset-password]')
+        return serverError(res, err, '[auth/reset-password]')
     }
 })
 
@@ -327,6 +328,10 @@ router.post('/logout', requireAuth, async (req, res) => {
     try {
         const id = req.user.id ?? req.user.userId
         const isAdmin = req.user.account === 'admin' || req.user.role === 'admin'
+
+        if (req.auth?.token) {
+            await revokeSessionByToken(req.auth.token)
+        }
 
         if (isAdmin) {
             await pool.query(
@@ -357,7 +362,7 @@ router.post('/logout', requireAuth, async (req, res) => {
 
         return res.json({ ok: true })
     } catch (err) {
-                return serverError(res, err, '[auth/logout]')
+        return serverError(res, err, '[auth/logout]')
     }
 })
 

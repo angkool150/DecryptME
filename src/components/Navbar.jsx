@@ -424,6 +424,7 @@ function Avatar({ size = 'sm', name = '', avatarUrl = null, rank = null }) {
                 alt={`${name} profile picture`}
                 initials={avatarInitials}
                 size={frameSize}
+                ambient
             />
         )
     }

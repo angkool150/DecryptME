@@ -102,7 +102,7 @@ function Leaderboard() {
 
                     <section
                         aria-labelledby="rankings-heading"
-                        className="mt-4 overflow-hidden rounded-2xl border border-white/[0.07] bg-[#080d0a]/80 backdrop-blur-sm"
+                        className="mt-4 rounded-2xl border border-white/[0.07] bg-[#080d0a]/80 backdrop-blur-sm"
                     >
                         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] px-4 py-4 sm:px-5">
                             <div>
@@ -177,6 +177,7 @@ function PodiumCard({ player }) {
                     alt={`${player.name} profile picture`}
                     initials={player.initials}
                     size="md"
+                    ambient
                 />
                 <div className="min-w-0">
                     <h3 className="truncate text-[13px] font-medium text-white">{player.name}</h3>
@@ -225,6 +226,7 @@ function RankRow({ player, isYou = false }) {
                     alt={`${player.name} profile picture`}
                     initials={player.initials}
                     size="sm"
+                    ambient
                 />
             ) : (
                 <span

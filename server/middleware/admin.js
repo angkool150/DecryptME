@@ -1,47 +1,49 @@
 // server/middleware/admin.js
-// Verifies the JWT and confirms the account is an active administrator.
+// Verifies the request has an active admin session.
 
-import jwt from 'jsonwebtoken'
 import { serverError } from '../lib/errors.js'
-import pool from '../db.js'
+import { getActiveSession, touchSession } from '../lib/sessions.js'
+
+function readBearer(req) {
+    const header = req.headers.authorization
+    if (!header?.startsWith('Bearer ')) return null
+    const token = header.slice(7).trim()
+    return token || null
+}
 
 export async function requireAdmin(req, res, next) {
-    const header = req.headers.authorization
-    if (!header?.startsWith('Bearer ')) {
+    const token = readBearer(req)
+    if (!token) {
         return res.status(401).json({ error: 'Not authenticated.' })
     }
 
     try {
-        const decoded = jwt.verify(header.slice(7), process.env.JWT_SECRET)
-        const id = decoded.id ?? decoded.userId
+        const session = await getActiveSession(token)
+        if (!session) {
+            return res.status(401).json({ error: 'Session invalid or expired.' })
+        }
 
-        const [rows] = await pool.query(
-            'SELECT id, username, email, role, is_active FROM users WHERE id = ?',
-            [id]
-        )
-
-        const user = rows[0]
-        if (!user || !user.is_active) {
+        if (!session.is_active) {
             return res.status(401).json({ error: 'Account is not active.' })
         }
-        if (user.role !== 'admin') {
+        if (session.role !== 'admin') {
             return res.status(403).json({ error: 'Administrator access required.' })
         }
 
         req.user = {
-            ...decoded,
             account: 'admin',
-            id: user.id,
-            userId: user.id,
-            username: user.username,
+            id: session.id,
+            userId: session.id,
+            username: session.username,
             role: 'admin',
         }
-        req.admin = { id: user.id, username: user.username, role: 'admin', is_active: true }
+        req.admin = { id: session.id, username: session.username, role: 'admin', is_active: true }
+        req.auth = { sessionId: session.session_id, token }
+
+        touchSession(session.session_id).catch(() => {})
+
         return next()
     } catch (err) {
-        if (err?.name === 'JsonWebTokenError' || err?.name === 'TokenExpiredError') {
-            return res.status(401).json({ error: 'Token invalid or expired.' })
-        }
-                return serverError(res, err, '[requireAdmin]')
+        return serverError(res, err, '[requireAdmin]')
     }
 }

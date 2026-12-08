@@ -4,7 +4,7 @@
 import { Router } from 'express'
 import { serverError } from '../lib/errors.js'
 import { withSignedUrls } from '../lib/storage.js'
-import jwt from 'jsonwebtoken'
+import { getActiveSession } from '../lib/sessions.js'
 import pool from '../db.js'
 
 const router = Router()
@@ -25,17 +25,20 @@ const ADMIN_SELECT = `SELECT
             WHERE is_active = TRUE
      ) ranked`
 
-async function isAdminRequest(req) {
+async function getRequestAuth(req) {
     const header = req.headers.authorization
     if (!header?.startsWith('Bearer ')) return { isAdmin: false, userId: null }
 
+    const token = header.slice(7).trim()
+    if (!token) return { isAdmin: false, userId: null }
+
     try {
-        const decoded = jwt.verify(header.slice(7), process.env.JWT_SECRET)
-        const userId = decoded.id ?? decoded.userId
-        if (decoded.account === 'admin' || decoded.role === 'admin') {
-            return { isAdmin: true, userId }
+        const session = await getActiveSession(token)
+        if (!session || !session.is_active) return { isAdmin: false, userId: null }
+        return {
+            isAdmin: session.role === 'admin',
+            userId: session.id,
         }
-        return { isAdmin: false, userId }
     } catch {
         return { isAdmin: false, userId: null }
     }
@@ -45,7 +48,7 @@ router.get('/', async (req, res) => {
     const limit = Math.min(Number(req.query.limit) || 50, 200)
 
     try {
-        const { isAdmin, userId } = await isAdminRequest(req)
+        const { isAdmin, userId } = await getRequestAuth(req)
         const selectSql = isAdmin ? ADMIN_SELECT : PUBLIC_SELECT
 
         const [top] = await pool.query(`${selectSql} LIMIT ?`, [limit])

@@ -41,8 +41,6 @@ function Profile() {
                         role: 'admin',
                         account: 'admin',
                         bio: 'DecryptMe platform administrator',
-                        country: 'Global',
-                        timezone: 'UTC',
                         total_points: 0,
                         solved_count: 0,
                         rank: '-',
@@ -143,8 +141,6 @@ function Profile() {
         account: profileData?.user?.account || storedUser?.account || 'user',
         bio: profileData?.user?.bio ?? (isAdminAccount ? 'DecryptMe platform administrator' : 'CTF Player'),
         avatar_url: profileData?.user?.avatar_url || null,
-        country: profileData?.user?.country || 'Global',
-        timezone: profileData?.user?.timezone || 'UTC',
         total_points: profileData?.user?.total_points ?? 0,
         solved_count: profileData?.user?.solved_count ?? 0,
         rank: profileData?.user?.rank ?? (isAdminAccount ? '-' : 1),
@@ -171,8 +167,6 @@ function Profile() {
     const details = [
         { label: 'Handle', value: user.username },
         { label: 'Email', value: user.email || '-' },
-        { label: 'Country', value: user.country || 'Global' },
-        { label: 'Timezone', value: user.timezone || 'UTC' },
         { label: 'Role', value: user.role || 'user' },
         { label: 'Member since', value: memberSince },
     ]
@@ -276,6 +270,7 @@ function ProfileHeader({
                             alt={`${user.username} profile picture`}
                             initials={userInitials}
                             size="lg"
+                            ambient
                         />
                     ) : user.avatar_url ? (
                         <img

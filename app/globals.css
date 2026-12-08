@@ -89,6 +89,187 @@
     will-change: transform, opacity;
     animation: confetti-burst var(--duration) cubic-bezier(0.16, 0.84, 0.32, 1) var(--delay) forwards;
   }
+
+  .rank-ambient {
+    position: absolute;
+    inset: -38%;
+    z-index: 0;
+    border-radius: 9999px;
+    pointer-events: none;
+    transform-origin: center;
+    overflow: visible;
+  }
+
+  .rank-ambient::before,
+  .rank-ambient::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  .rank-effect-particle {
+    position: absolute;
+    border-radius: 9999px;
+    pointer-events: none;
+    opacity: 0;
+    transform: translate(-50%, -50%);
+  }
+
+  /* Rank 1: actual fire */
+  .rank-ambient-fire {
+    filter: none;
+  }
+
+  .rank-ambient-fire::before {
+    inset: 10%;
+    background:
+      radial-gradient(ellipse 70% 55% at 50% 78%, rgba(255, 235, 170, 0.95) 0%, rgba(255, 165, 40, 0.75) 22%, rgba(255, 90, 20, 0.45) 42%, rgba(255, 40, 10, 0.18) 60%, transparent 75%);
+    filter: blur(8px);
+    mix-blend-mode: screen;
+    animation: rank-fire-pulse 0.9s ease-in-out infinite alternate;
+  }
+
+  .rank-ambient-fire::after {
+    inset: 16%;
+    background:
+      radial-gradient(ellipse 55% 45% at 50% 72%, rgba(255, 250, 220, 0.9) 0%, rgba(255, 200, 80, 0.55) 28%, rgba(255, 110, 30, 0.0) 70%);
+    filter: blur(6px);
+    mix-blend-mode: screen;
+    animation: rank-fire-core 0.7s ease-in-out infinite alternate;
+  }
+
+  .rank-flame {
+    position: absolute;
+    bottom: 18%;
+    width: 28%;
+    height: 52%;
+    border-radius: 50% 50% 45% 45% / 60% 60% 35% 35%;
+    background:
+      radial-gradient(ellipse 70% 80% at 50% 75%, rgba(255, 255, 210, 0.95) 0%, rgba(255, 210, 90, 0.95) 18%, rgba(255, 120, 20, 0.85) 42%, rgba(255, 55, 0, 0.35) 68%, transparent 100%);
+    filter: blur(2px);
+    transform-origin: 50% 100%;
+    mix-blend-mode: screen;
+    opacity: 0.9;
+  }
+
+  .rank-flame-left {
+    left: 18%;
+    animation: rank-fire-tongue 0.85s ease-in-out infinite alternate;
+  }
+
+  .rank-flame-mid {
+    left: 36%;
+    bottom: 14%;
+    width: 30%;
+    height: 62%;
+    animation: rank-fire-tongue 0.72s ease-in-out infinite alternate-reverse;
+  }
+
+  .rank-flame-right {
+    right: 18%;
+    animation: rank-fire-tongue 0.92s ease-in-out infinite alternate;
+    animation-delay: 0.15s;
+  }
+
+  .rank-ambient-fire .rank-effect-particle {
+    background: radial-gradient(circle, rgba(255, 255, 230, 1) 0%, rgba(255, 190, 70, 0.95) 35%, rgba(255, 90, 20, 0.0) 100%);
+    box-shadow: 0 0 10px rgba(255, 150, 40, 0.95), 0 0 18px rgba(255, 80, 10, 0.7);
+    animation-name: rank-fire-ember;
+    animation-timing-function: ease-out;
+    animation-iteration-count: infinite;
+    mix-blend-mode: screen;
+  }
+
+  /* Rank 2: actual electricity */
+  .rank-ambient-electric {
+    filter: none;
+  }
+
+  .rank-ambient-electric::before {
+    inset: 8%;
+    background:
+      radial-gradient(circle at 50% 50%, rgba(210, 250, 255, 0.45) 0%, rgba(90, 210, 255, 0.28) 28%, rgba(80, 120, 255, 0.14) 48%, transparent 72%);
+    box-shadow:
+      0 0 22px rgba(120, 230, 255, 0.55),
+      0 0 44px rgba(80, 140, 255, 0.3),
+      0 0 70px rgba(120, 120, 255, 0.15);
+    filter: blur(8px);
+    animation: rank-electric-pulse 0.9s steps(2, end) infinite;
+  }
+
+  .rank-ambient-electric::after {
+    content: none;
+  }
+
+  .rank-bolt {
+    position: absolute;
+    width: 14%;
+    height: 54%;
+    background: linear-gradient(180deg, rgba(240, 252, 255, 0.0) 0%, rgba(210, 248, 255, 1) 20%, rgba(120, 220, 255, 1) 50%, rgba(210, 248, 255, 0.9) 80%, rgba(240, 252, 255, 0.0) 100%);
+    clip-path: polygon(45% 0%, 100% 0%, 62% 38%, 88% 38%, 20% 100%, 42% 56%, 15% 56%);
+    filter: drop-shadow(0 0 6px rgba(160, 245, 255, 1)) drop-shadow(0 0 14px rgba(90, 170, 255, 0.9));
+    mix-blend-mode: screen;
+    opacity: 0;
+  }
+
+  .rank-bolt-a {
+    top: 8%;
+    left: 16%;
+    transform: rotate(-18deg);
+    animation: rank-electric-bolt 1.6s steps(1, end) infinite;
+  }
+
+  .rank-bolt-b {
+    bottom: 8%;
+    right: 14%;
+    transform: rotate(165deg) scale(0.9);
+    animation: rank-electric-bolt 1.6s steps(1, end) infinite;
+    animation-delay: 0.8s;
+  }
+
+  .rank-ambient-electric .rank-effect-particle {
+    background: radial-gradient(circle, rgba(255, 255, 255, 1) 0%, rgba(160, 245, 255, 1) 35%, rgba(120, 225, 255, 0.0) 100%);
+    box-shadow: 0 0 10px rgba(180, 250, 255, 1), 0 0 22px rgba(100, 180, 255, 0.9);
+    animation-name: rank-electric-spark;
+    animation-timing-function: steps(2, end);
+    animation-iteration-count: infinite;
+    mix-blend-mode: screen;
+  }
+
+  /* Rank 3: particle effect (pops) */
+  .rank-ambient-particles {
+    filter: none;
+  }
+
+  .rank-ambient-particles::before {
+    inset: 10%;
+    background:
+      radial-gradient(circle at 50% 50%, rgba(255, 230, 180, 0.42) 0%, rgba(251, 170, 70, 0.26) 30%, rgba(194, 120, 62, 0.1) 52%, transparent 74%);
+    box-shadow:
+      0 0 20px rgba(251, 170, 70, 0.35),
+      0 0 42px rgba(255, 140, 50, 0.2);
+    filter: blur(8px);
+    animation: rank-particles-glow 2.2s ease-in-out infinite;
+  }
+
+  .rank-ambient-particles::after {
+    inset: 14%;
+    border: 1px solid rgba(255, 210, 140, 0.22);
+    box-shadow: 0 0 18px rgba(251, 170, 70, 0.18), inset 0 0 18px rgba(255, 210, 140, 0.08);
+    filter: blur(0.2px);
+    opacity: 0.9;
+  }
+
+  .rank-ambient-particles .rank-effect-particle {
+    background: radial-gradient(circle, rgba(255, 252, 235, 1) 0%, rgba(255, 215, 120, 0.95) 35%, rgba(251, 146, 60, 0.0) 100%);
+    box-shadow: 0 0 10px rgba(255, 220, 120, 0.95), 0 0 22px rgba(251, 146, 60, 0.75);
+    animation-name: rank-particle-float;
+    animation-timing-function: ease-out;
+    animation-iteration-count: infinite;
+    mix-blend-mode: screen;
+  }
 }
 
 @keyframes blink {
@@ -150,12 +331,226 @@
   }
 }
 
+@keyframes rank-fire-pulse {
+  0% {
+    transform: scale(0.92) translateY(2px);
+    opacity: 0.72;
+  }
+
+  100% {
+    transform: scale(1.08) translateY(-3px);
+    opacity: 1;
+  }
+}
+
+@keyframes rank-fire-core {
+  0% {
+    transform: scale(0.9) translateY(1px);
+    opacity: 0.7;
+  }
+
+  100% {
+    transform: scale(1.12) translateY(-2px);
+    opacity: 1;
+  }
+}
+
+@keyframes rank-fire-tongue {
+  0% {
+    transform: scaleX(0.85) scaleY(0.75) skewX(-4deg) translateY(4px);
+    opacity: 0.72;
+    filter: blur(2px);
+  }
+
+  35% {
+    transform: scaleX(1.05) scaleY(1.05) skewX(4deg) translateY(-2px);
+    opacity: 1;
+  }
+
+  70% {
+    transform: scaleX(0.9) scaleY(0.9) skewX(-2deg) translateY(0px);
+    opacity: 0.86;
+  }
+
+  100% {
+    transform: scaleX(1.1) scaleY(1.15) skewX(3deg) translateY(-6px);
+    opacity: 0.95;
+    filter: blur(1px);
+  }
+}
+
+@keyframes rank-fire-ember {
+  0% {
+    transform: translate(-50%, -50%) translateY(0) scale(0.8);
+    opacity: 0;
+  }
+
+  12% {
+    opacity: 1;
+  }
+
+  100% {
+    transform: translate(-50%, -50%) translateY(-28px) translateX(4px) scale(0.2);
+    opacity: 0;
+  }
+}
+
+@keyframes rank-electric-pulse {
+  0%,
+  100% {
+    transform: scale(0.96);
+    opacity: 0.45;
+    filter: blur(8px);
+  }
+
+  8% {
+    transform: scale(1.04);
+    opacity: 1;
+    filter: blur(6px);
+  }
+
+  10% {
+    opacity: 0.35;
+  }
+
+  22% {
+    opacity: 1;
+  }
+
+  24% {
+    opacity: 0.55;
+  }
+
+  55% {
+    transform: scale(1.02);
+    opacity: 0.8;
+  }
+}
+
+@keyframes rank-electric-spin {
+  0% {
+    transform: rotate(0deg) scale(0.98);
+    opacity: 0.35;
+  }
+
+  10% {
+    opacity: 1;
+  }
+
+  12% {
+    opacity: 0.2;
+  }
+
+  25% {
+    opacity: 0.95;
+  }
+
+  27% {
+    opacity: 0.35;
+  }
+
+  100% {
+    transform: rotate(360deg) scale(0.98);
+    opacity: 0.45;
+  }
+}
+
+@keyframes rank-electric-bolt {
+  0%,
+  100% {
+    opacity: 0;
+  }
+
+  4% {
+    opacity: 1;
+  }
+
+  7% {
+    opacity: 0.1;
+  }
+
+  10% {
+    opacity: 1;
+  }
+
+  14% {
+    opacity: 0;
+  }
+}
+
+@keyframes rank-electric-spark {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) scale(0.5);
+    opacity: 0;
+  }
+
+  8% {
+    transform: translate(-50%, -50%) scale(1.8);
+    opacity: 1;
+  }
+
+  12% {
+    transform: translate(-50%, -50%) scale(0.3);
+    opacity: 0.15;
+  }
+
+  24% {
+    transform: translate(-50%, -50%) scale(1.4);
+    opacity: 1;
+  }
+
+  36% {
+    transform: translate(-50%, -50%) scale(0.4);
+    opacity: 0;
+  }
+}
+
+@keyframes rank-particles-glow {
+  0%,
+  100% {
+    transform: scale(0.94);
+    opacity: 0.72;
+  }
+
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+@keyframes rank-particle-float {
+  0% {
+    transform: translate(-50%, -50%) translate3d(0, 0, 0) scale(0.6);
+    opacity: 0;
+  }
+
+  10% {
+    opacity: 1;
+  }
+
+  70% {
+    opacity: 0.85;
+  }
+
+  100% {
+    transform: translate(-50%, -50%) translate3d(8px, -34px, 0) scale(0.2);
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
 
   .animate-blink,
   .animate-pulse-dot,
-  .animate-nav-in {
-    animation: none;
+  .animate-nav-in,
+  .rank-ambient,
+  .rank-ambient::before,
+  .rank-ambient::after,
+  .rank-effect-particle,
+  .rank-flame,
+  .rank-bolt {
+    animation: none !important;
   }
 
   *,

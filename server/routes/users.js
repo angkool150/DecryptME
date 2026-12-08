@@ -33,7 +33,7 @@ router.get('/me', requireAuth, async (req, res) => {
 
         // 1. Basic user details
         const [userRows] = await pool.query(
-            `SELECT id, username, email, role, bio, avatar_url, country, timezone,
+            `SELECT id, username, email, role, bio, avatar_url,
                     total_points, solved_count, created_at
              FROM users WHERE id = ? AND is_active = TRUE`,
             [userId]

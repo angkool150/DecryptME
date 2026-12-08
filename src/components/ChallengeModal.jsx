@@ -319,6 +319,8 @@ function ChallengeModal({ challenge, onClose, onSolved }) {
     const [feedback, setFeedback] = useState(null)
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [confettiBurst, setConfettiBurst] = useState(0)
+    const [cooldownEndsAt, setCooldownEndsAt] = useState(0)
+    const [cooldownLeft, setCooldownLeft] = useState(0)
 
     useEffect(() => {
         if (!challenge) return
@@ -408,6 +410,22 @@ function ChallengeModal({ challenge, onClose, onSolved }) {
         return () => window.clearTimeout(timer)
     }, [confettiBurst])
 
+    // Live countdown while the flag submission rate limiter is active.
+    useEffect(() => {
+        if (!cooldownEndsAt) return
+
+        const id = window.setInterval(() => {
+            const left = Math.max(0, Math.ceil((cooldownEndsAt - Date.now()) / 1000))
+            setCooldownLeft(left)
+            if (left === 0) {
+                setCooldownEndsAt(0)
+                setFeedback((prev) => (prev?.rateLimited ? null : prev))
+            }
+        }, 500)
+
+        return () => window.clearInterval(id)
+    }, [cooldownEndsAt])
+
     if (!challenge) return null
 
     return createPortal(
@@ -476,7 +494,7 @@ function ChallengeModal({ challenge, onClose, onSolved }) {
                         className="mt-8 flex gap-3"
                         onSubmit={async (event) => {
                             event.preventDefault()
-                            if (isSubmitting) return
+                            if (isSubmitting || cooldownLeft > 0) return
 
                             const submittedFlag = flagValue.trim()
                             if (!submittedFlag) {
@@ -503,6 +521,25 @@ function ChallengeModal({ challenge, onClose, onSolved }) {
                                 })
 
                                 const data = await res.json()
+
+                                if (res.status === 429) {
+                                    const retryAfter = Math.max(
+                                        1,
+                                        Number(data.retryAfter) ||
+                                            Number(res.headers.get('Retry-After')) ||
+                                            60,
+                                    )
+                                    setCooldownEndsAt(Date.now() + retryAfter * 1000)
+                                    setCooldownLeft(retryAfter)
+                                    setFeedback({
+                                        type: 'error',
+                                        rateLimited: true,
+                                        message:
+                                            data.error ||
+                                            `Too many flag submissions. Try again in ${retryAfter} seconds.`,
+                                    })
+                                    return
+                                }
 
                                 if (!res.ok) {
                                     throw new Error(data.error || 'Submission failed.')
@@ -557,10 +594,14 @@ function ChallengeModal({ challenge, onClose, onSolved }) {
                         />
                         <button
                             type="submit"
-                            disabled={isSubmitting}
+                            disabled={isSubmitting || cooldownLeft > 0}
                             className="rounded bg-neon px-4 py-2 font-mono text-sm font-bold text-black transition hover:opacity-90 disabled:opacity-50"
                         >
-                            {isSubmitting ? 'Checking…' : 'Submit'}
+                            {cooldownLeft > 0
+                                ? `Wait ${cooldownLeft}s`
+                                : isSubmitting
+                                  ? 'Checking…'
+                                  : 'Submit'}
                         </button>
                     </form>
 
@@ -579,6 +620,21 @@ function ChallengeModal({ challenge, onClose, onSolved }) {
                                 {feedback.type === 'success' ? '✓' : '!'}
                             </span>
                             <span>{feedback.message}</span>
+                        </p>
+                    ) : null}
+
+                    {cooldownLeft > 0 ? (
+                        <p
+                            id="challenge-flag-cooldown"
+                            role="status"
+                            aria-live="polite"
+                            className="mt-3 flex items-center gap-2 rounded-lg border border-amber-400/25 bg-amber-400/[0.06] px-3 py-2 font-mono text-[10px] leading-relaxed text-amber-200"
+                        >
+                            <span aria-hidden="true">⏳</span>
+                            <span>
+                                Rate limit reached. You can submit another flag in{' '}
+                                <span className="tabular-nums font-semibold">{cooldownLeft}s</span>.
+                            </span>
                         </p>
                     ) : null}
                 </section>
