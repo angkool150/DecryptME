@@ -188,7 +188,7 @@ function PodiumCard({ player }) {
                     <p className="mt-0.5 font-mono text-[9px] text-muted">
                         {player.solved} {player.solved === 1 ? 'challenge' : 'challenges'} solved
                     </p>
-                    {player.badges?.length ? <BadgeStrip badges={player.badges} size="sm" fx className="mt-2" /> : null}
+                    {player.badges?.length ? <BadgeStrip badges={player.badges} size="podium" fx className="mt-2.5" /> : null}
                 </div>
             </div>
 

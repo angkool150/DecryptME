@@ -71,7 +71,16 @@ export function BadgeIcon({ code, name, size = 'sm', className = '', showLabel =
     const meta = badgeMeta(code)
     const image = meta?.image || `/badges/${String(code || '').toLowerCase()}.png`
     const label = name || meta?.label || code
-    const px = size === 'xs' ? 'size-5' : size === 'md' ? 'size-10' : size === 'lg' ? 'size-14' : 'size-6'
+    const px =
+        size === 'xs'
+            ? 'size-5'
+            : size === 'podium'
+              ? 'size-8 sm:size-9'
+              : size === 'md'
+                ? 'size-10'
+                : size === 'lg'
+                  ? 'size-14'
+                  : 'size-7 sm:size-8'
     const cached = getCachedBadgeColor(image)
     const [loadedSample, setLoadedSample] = useState(null)
     const sampled = cached || (loadedSample?.image === image ? loadedSample.value : null)
@@ -114,12 +123,12 @@ export function BadgeStrip({ badges = [], size = 'xs', max = 8, className = '', 
     const shown = badges.slice(0, max)
     const rest = badges.length - shown.length
     return (
-        <span className={`inline-flex flex-wrap items-center gap-1.5 ${className}`}>
+        <span className={`inline-flex flex-wrap items-center gap-2 ${className}`}>
             {shown.map((badge) => (
                 <BadgeIcon key={badge.code} code={badge.code} name={badge.name} size={size} fx={fx} />
             ))}
             {rest > 0 ? (
-                <span className="font-mono text-[8px] text-muted">+{rest}</span>
+                <span className="font-mono text-[9px] text-muted">+{rest}</span>
             ) : null}
         </span>
     )

@@ -2,7 +2,21 @@
 
 A multi-role Capture-the-Flag (CTF) cybersecurity training platform built with **Next.js 16** (App Router), **React 19**, **Tailwind CSS v4**, and **PostgreSQL via Supabase** (Auth, Storage, and Row Level Security).
 
-- **Live Production URL:** `https://decrypt-me-inky.vercel.app` *(replace with your live Vercel URL)*
+- **Live Production URL:** https://decrypt-me-inky.vercel.app
+
+## Screenshots
+
+| Sign in | Dashboard |
+| --- | --- |
+| ![Sign in](docs/screenshots/login.jpg) | ![Dashboard](docs/screenshots/dashboard.jpg) |
+
+| Challenges | Leaderboard |
+| --- | --- |
+| ![Challenges](docs/screenshots/challenges.jpg) | ![Leaderboard](docs/screenshots/leaderboard.jpg) |
+
+| Report a problem | Admin console |
+| --- | --- |
+| ![Report a problem](docs/screenshots/report-problem.jpg) | ![Admin console](docs/screenshots/admin-console.jpg) |
 
 ## Tech Stack
 
