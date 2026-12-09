@@ -1,5 +1,5 @@
-// server/routes/leaderboard.js
-// GET /api/leaderboard  — top N players + logged-in user's rank
+﻿// server/routes/leaderboard.js
+// GET /api/leaderboard  �?" top N players + logged-in user's rank
 
 import { Router } from 'express'
 import { serverError } from '../lib/errors.js'
@@ -32,47 +32,73 @@ async function getRequestAuth(req) {
     const token = header.slice(7).trim()
     if (!token) return { isAdmin: false, userId: null }
 
-    try {
-        const session = await getActiveSession(token)
-        if (!session || !session.is_active) return { isAdmin: false, userId: null }
-        return {
-            isAdmin: session.role === 'admin',
-            userId: session.id,
-        }
-    } catch {
-        return { isAdmin: false, userId: null }
+    const session = await getActiveSession(token)
+    if (!session || !session.is_active) return { isAdmin: false, userId: null }
+
+    return {
+        isAdmin: session.role === 'admin',
+        userId: session.id ?? session.user_id ?? null,
     }
 }
 
+async function attachBadges(rows) {
+    const ids = [...new Set((rows || []).map((r) => Number(r?.user_id)).filter((n) => Number.isFinite(n) && n > 0))]
+    if (!ids.length) return rows
+
+    const [badgeRows] = await pool.query(
+        `SELECT ua.user_id, a.code, a.name
+         FROM user_achievements ua
+         JOIN achievements a ON a.id = ua.achievement_id
+         WHERE ua.user_id = ANY(?) AND a.is_active = TRUE
+         ORDER BY a.id ASC`,
+        [ids]
+    )
+
+    const byUser = new Map()
+    for (const row of badgeRows) {
+        const key = Number(row.user_id)
+        if (!byUser.has(key)) byUser.set(key, [])
+        byUser.get(key).push({ code: row.code, name: row.name })
+    }
+
+    for (const row of rows) {
+        row.badges = byUser.get(Number(row.user_id)) || []
+    }
+    return rows
+}
+
 router.get('/', async (req, res) => {
-    const limit = Math.min(Number(req.query.limit) || 50, 200)
-
     try {
+        const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100)
         const { isAdmin, userId } = await getRequestAuth(req)
-        const selectSql = isAdmin ? ADMIN_SELECT : PUBLIC_SELECT
+        const select = isAdmin ? ADMIN_SELECT : PUBLIC_SELECT
+        const rankFilter = isAdmin ? '' : ' WHERE rank_position <= ?'
 
-        const [top] = await pool.query(`${selectSql} LIMIT ?`, [limit])
+        const [rows] = await pool.query(
+            `${select}${rankFilter}${isAdmin ? ' LIMIT ?' : ''}`,
+            isAdmin ? [limit] : [limit]
+        )
+
+        await withSignedUrls(rows, 'avatar_url')
+        await attachBadges(rows)
 
         let myRank = null
         if (userId) {
-            const [myRows] = await pool.query(`${selectSql} ${isAdmin ? 'WHERE id = ?' : 'WHERE user_id = ?'}`, [
-                userId,
-            ])
-            myRank = myRows[0] || null
+            const [meRow] = await pool.query(
+                `SELECT * FROM (${select}) me WHERE user_id = ?`,
+                [userId]
+            )
+            if (meRow.length) {
+                await withSignedUrls(meRow, 'avatar_url')
+                await attachBadges(meRow)
+                myRank = meRow[0]
+            }
         }
 
-        await withSignedUrls(top, 'avatar_url')
-        if (myRank) await withSignedUrls([myRank], 'avatar_url')
-
-        return res.json({
-            leaderboard: top,
-            my_rank: myRank,
-            scope: isAdmin ? 'all' : 'users',
-        })
+        return res.json({ leaderboard: rows, me: myRank, my_rank: myRank })
     } catch (err) {
-                return serverError(res, err, '[leaderboard]')
+        return serverError(res, err, '[leaderboard]', 'Server error')
     }
 })
 
 export default router
-

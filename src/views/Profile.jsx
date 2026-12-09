@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { apiRequest, getStoredUser, getToken, readJson, setStoredUser } from '../lib/api.js'
 import { formatNumber, initials, rankFrame } from '../lib/format.js'
+import { badgeMeta } from '../lib/badges.js'
+import { getCachedBadgeColor, loadBadgeColor } from '../lib/badgeColor.js'
 import { ViewError, ViewLoading } from '../components/ViewState.jsx'
 import RankAvatar from '../components/RankAvatar.jsx'
 
@@ -225,8 +227,11 @@ function Profile() {
                         </div>
                         <div className="flex min-w-0 flex-col gap-4">
                             <OperatorDetails details={details} />
-                            <Achievements achievements={achievements} />
                         </div>
+                    </div>
+
+                    <div className="mt-4">
+                        <Achievements achievements={achievements} />
                     </div>
                 </>
             )}
@@ -451,80 +456,204 @@ function OperatorDetails({ details }) {
     )
 }
 
-const ACHIEVEMENT_PARTICLES = [
-    { left: '12%', top: '72%', delay: '0s', duration: '2.8s', size: 3 },
-    { left: '82%', top: '22%', delay: '0.5s', duration: '3.2s', size: 2 },
-    { left: '72%', top: '78%', delay: '1s', duration: '2.6s', size: 3 },
-    { left: '24%', top: '18%', delay: '1.4s', duration: '3.4s', size: 2 },
-    { left: '88%', top: '58%', delay: '1.9s', duration: '3s', size: 2 },
-]
+const BADGE_PARTICLES = {
+    ember: [
+        { left: '16%', top: '76%', delay: '0s', duration: '1.8s', size: 3 },
+        { left: '74%', top: '68%', delay: '0.4s', duration: '2.1s', size: 2 },
+        { left: '48%', top: '82%', delay: '0.9s', duration: '1.6s', size: 3 },
+        { left: '28%', top: '22%', delay: '1.2s', duration: '2.4s', size: 2 },
+        { left: '84%', top: '30%', delay: '1.6s', duration: '2s', size: 2 },
+    ],
+    violet: [
+        { left: '14%', top: '70%', delay: '0s', duration: '2.8s', size: 3 },
+        { left: '80%', top: '24%', delay: '0.5s', duration: '3.1s', size: 2 },
+        { left: '68%', top: '76%', delay: '1s', duration: '2.5s', size: 3 },
+        { left: '24%', top: '20%', delay: '1.4s', duration: '3.3s', size: 2 },
+        { left: '50%', top: '14%', delay: '1.8s', duration: '2.7s', size: 2 },
+    ],
+    electric: [
+        { left: '12%', top: '34%', delay: '0s', duration: '1.1s', size: 3 },
+        { left: '84%', top: '58%', delay: '0.25s', duration: '1.3s', size: 2 },
+        { left: '72%', top: '20%', delay: '0.6s', duration: '1s', size: 3 },
+        { left: '22%', top: '74%', delay: '0.9s', duration: '1.2s', size: 2 },
+        { left: '52%', top: '82%', delay: '1.2s', duration: '1.1s', size: 2 },
+    ],
+    gold: [
+        { left: '12%', top: '72%', delay: '0s', duration: '2.8s', size: 3 },
+        { left: '82%', top: '22%', delay: '0.5s', duration: '3.2s', size: 2 },
+        { left: '72%', top: '78%', delay: '1s', duration: '2.6s', size: 3 },
+        { left: '24%', top: '18%', delay: '1.4s', duration: '3.4s', size: 2 },
+        { left: '88%', top: '58%', delay: '1.9s', duration: '3s', size: 2 },
+    ],
+    signal: [
+        { left: '18%', top: '70%', delay: '0s', duration: '2.2s', size: 3 },
+        { left: '78%', top: '26%', delay: '0.4s', duration: '2.8s', size: 2 },
+        { left: '64%', top: '78%', delay: '0.9s', duration: '2.1s', size: 3 },
+        { left: '30%', top: '18%', delay: '1.3s', duration: '2.6s', size: 2 },
+        { left: '86%', top: '62%', delay: '1.7s', duration: '2.4s', size: 2 },
+    ],
+    holy: [
+        { left: '14%', top: '72%', delay: '0s', duration: '2.6s', size: 3 },
+        { left: '82%', top: '24%', delay: '0.45s', duration: '3s', size: 2 },
+        { left: '70%', top: '76%', delay: '0.9s', duration: '2.4s', size: 3 },
+        { left: '26%', top: '20%', delay: '1.3s', duration: '3.2s', size: 2 },
+        { left: '50%', top: '12%', delay: '1.7s', duration: '2.8s', size: 2 },
+        { left: '88%', top: '54%', delay: '2.1s', duration: '2.5s', size: 2 },
+    ],
+    crimson: [
+        { left: '18%', top: '74%', delay: '0s', duration: '2.4s', size: 3 },
+        { left: '78%', top: '28%', delay: '0.6s', duration: '2.9s', size: 2 },
+        { left: '66%', top: '72%', delay: '1.1s', duration: '2.2s', size: 3 },
+        { left: '28%', top: '24%', delay: '1.5s', duration: '3s', size: 2 },
+        { left: '84%', top: '56%', delay: '1.9s', duration: '2.5s', size: 2 },
+    ],
+    cosmic: [
+        { left: '14%', top: '68%', delay: '0s', duration: '3s', size: 3 },
+        { left: '82%', top: '22%', delay: '0.5s', duration: '3.4s', size: 2 },
+        { left: '70%', top: '78%', delay: '1s', duration: '2.8s', size: 3 },
+        { left: '24%', top: '18%', delay: '1.4s', duration: '3.6s', size: 2 },
+        { left: '52%', top: '10%', delay: '1.8s', duration: '2.9s', size: 2 },
+        { left: '88%', top: '58%', delay: '2.2s', duration: '3.1s', size: 2 },
+    ],
+}
+
+function BadgeEffect({ effect, color, glow, soft }) {
+    const particles = BADGE_PARTICLES[effect] || BADGE_PARTICLES.gold
+    return (
+        <div
+            aria-hidden="true"
+            className={`badge-fx badge-fx-${effect}`}
+            style={{ '--badge-color': color, '--badge-glow': glow, '--badge-soft': soft }}
+        >
+            <span className="badge-fx-aura" />
+            <span className="badge-fx-sheen" />
+            {effect === 'electric' ? (
+                <>
+                    <span className="badge-fx-bolt badge-fx-bolt-a" />
+                    <span className="badge-fx-bolt badge-fx-bolt-b" />
+                </>
+            ) : null}
+            {effect === 'crimson' ? <span className="badge-fx-smoke" /> : null}
+            {effect === 'holy' ? <span className="badge-fx-halo" /> : null}
+            {effect === 'cosmic' ? <span className="badge-fx-orbit" /> : null}
+            {particles.map((p, i) => (
+                <span
+                    key={i}
+                    className="badge-fx-particle"
+                    style={{
+                        left: p.left,
+                        top: p.top,
+                        width: p.size,
+                        height: p.size,
+                        animationDelay: p.delay,
+                        animationDuration: p.duration,
+                    }}
+                />
+            ))}
+        </div>
+    )
+}
+
+function BadgeCard({ badge }) {
+    const isLocked = !badge.unlocked
+    const meta = badgeMeta(badge.code) || {}
+    const effect = meta.effect || 'gold'
+    const image = meta.image || `/badges/${String(badge.code || '').toLowerCase()}.png`
+    const [sampled, setSampled] = useState(() => getCachedBadgeColor(image))
+
+    useEffect(() => {
+        let active = true
+        if (!image) return undefined
+        const cached = getCachedBadgeColor(image)
+        if (cached) { setSampled(cached); return undefined }
+        loadBadgeColor(image).then((value) => { if (active && value) setSampled(value) })
+        return () => { active = false }
+    }, [image])
+
+    const color = sampled?.color || meta?.color || '#facc15'
+    const glow = sampled?.glow || meta?.glow || 'rgba(250,204,21,0.35)'
+    const soft = sampled?.soft || meta?.soft || 'rgba(250,204,21,0.12)'
+
+    return (
+        <article
+            className={`group relative overflow-hidden rounded-xl border p-3 transition duration-300 ${isLocked ? 'border-white/[0.06] bg-white/[0.015]' : 'bg-[#0a120d]'}`}
+            style={!isLocked ? {
+                borderColor: `color-mix(in srgb, ${color} 38%, transparent)`,
+                boxShadow: `0 0 0 1px color-mix(in srgb, ${color} 10%, transparent), 0 10px 28px -10px ${glow}`,
+                backgroundImage: `linear-gradient(180deg, color-mix(in srgb, ${color} 12%, transparent), rgba(0,0,0,0))`,
+                '--badge-color': color,
+                '--badge-glow': glow,
+                '--badge-soft': soft,
+            } : undefined}
+        >
+            {!isLocked ? <BadgeEffect effect={effect} color={color} glow={glow} soft={soft} /> : null}
+
+            <div className="relative flex items-start justify-between gap-2">
+                <span
+                    className="rounded-md border px-1.5 py-0.5 font-mono text-[7px] font-semibold uppercase tracking-[0.08em]"
+                    style={!isLocked ? {
+                        borderColor: `color-mix(in srgb, ${color} 35%, transparent)`,
+                        color,
+                        backgroundColor: soft,
+                    } : { borderColor: 'rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.35)', backgroundColor: 'rgba(255,255,255,0.02)' }}
+                >
+                    {badge.code}
+                </span>
+                <span
+                    className="font-mono text-[7px] uppercase tracking-[0.12em]"
+                    style={!isLocked ? { color: `color-mix(in srgb, ${color} 85%, white)` } : { color: 'rgba(255,255,255,0.35)' }}
+                >
+                    {isLocked ? 'Locked' : 'Earned'}
+                </span>
+            </div>
+
+            <div className="relative mt-3 flex justify-center">
+                <div
+                    className={`relative grid size-20 place-items-center rounded-2xl sm:size-24 ${isLocked ? '' : 'badge-icon-float'}`}
+                    style={!isLocked ? {
+                        filter: `drop-shadow(0 0 10px ${glow}) drop-shadow(0 0 24px ${soft})`,
+                    } : undefined}
+                >
+                    {!isLocked ? <span className="badge-icon-backdrop" style={{ background: `radial-gradient(circle, ${soft} 0%, transparent 72%)` }} /> : null}
+                    <img
+                        src={image}
+                        alt={`${badge.name} badge`}
+                        loading="lazy"
+                        draggable={false}
+                        className={`relative z-[1] h-full w-full object-contain transition duration-300 ${isLocked ? 'opacity-30 grayscale saturate-0 contrast-75' : 'opacity-100 group-hover:scale-[1.04]'}`}
+                    />
+                </div>
+            </div>
+
+            <h3 className="relative mt-3 text-center text-[11px] font-semibold tracking-[-0.01em]" style={!isLocked ? { color: `color-mix(in srgb, ${color} 22%, white)` } : { color: 'rgba(255,255,255,0.45)' }}>
+                {badge.name}
+            </h3>
+            <p className={`relative mt-1 text-center text-[9px] leading-relaxed ${isLocked ? 'text-muted' : 'text-white/55'}`}>
+                {badge.description}
+            </p>
+        </article>
+    )
+}
 
 function Achievements({ achievements }) {
     const unlockedCount = achievements.filter((a) => a.unlocked).length
     return (
-        <section className="rounded-2xl border border-white/[0.07] bg-[#080d0a]/80 p-4 backdrop-blur-sm sm:p-5">
-            <div className="flex items-center justify-between gap-3">
+        <section className="relative overflow-hidden rounded-2xl border border-neon/15 bg-[#080d0a]/80 p-4 backdrop-blur-sm sm:p-5">
+            <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-[radial-gradient(ellipse_60%_100%_at_50%_0%,rgba(115,247,109,0.10),transparent_70%)]" />
+            <div className="relative flex items-center justify-between gap-3">
                 <div>
-                    <h2 className="text-[14px] font-semibold text-white">Achievements</h2>
-                    <p className="mt-1 text-[11px] text-muted">Milestones unlocked in database.</p>
+                    <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-neon/70">Badge collection</p>
+                    <h2 className="mt-1 text-[15px] font-semibold text-white">Achievement badges</h2>
+                    <p className="mt-1 text-[11px] text-muted">Earn challenges to unlock every badge. Your unlocked badges are shown on the leaderboard.</p>
                 </div>
-                <span className="rounded-full border border-yellow-400/20 bg-yellow-400/[0.06] px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.14em] text-yellow-200/80">
+                <span className="rounded-full border border-neon/20 bg-neon/[0.06] px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.14em] text-neon/85">
                     {unlockedCount} / {achievements.length}
                 </span>
             </div>
-            <div className="mt-4 grid grid-cols-2 gap-2">
-                {achievements.map((badge) => {
-                    const isLocked = !badge.unlocked
-                    return (
-                        <article
-                            key={badge.id}
-                            className={`relative overflow-hidden rounded-xl border p-3 ${
-                                isLocked
-                                    ? 'border-white/[0.05] bg-white/[0.015]'
-                                    : 'border-yellow-400/25 bg-[linear-gradient(180deg,rgba(255,215,120,0.10),rgba(120,78,10,0.06))] shadow-[0_0_0_1px_rgba(250,204,21,0.08),0_10px_30px_rgba(120,78,10,0.18)]'
-                            }`}
-                        >
-                            {!isLocked ? (
-                                <>
-                                    <span aria-hidden="true" className="achievement-gold-sheen" />
-                                    {ACHIEVEMENT_PARTICLES.map((p, i) => (
-                                        <span
-                                            key={i}
-                                            aria-hidden="true"
-                                            className="achievement-particle"
-                                            style={{
-                                                left: p.left,
-                                                top: p.top,
-                                                width: p.size,
-                                                height: p.size,
-                                                animationDelay: p.delay,
-                                                animationDuration: p.duration,
-                                            }}
-                                        />
-                                    ))}
-                                </>
-                            ) : null}
-
-                            <div className="relative flex items-center justify-between gap-2">
-                                <span
-                                    aria-hidden="true"
-                                    className={`grid size-7 place-items-center rounded-lg border font-mono text-[8px] font-semibold ${
-                                        isLocked
-                                            ? 'border-white/[0.06] bg-white/[0.02] text-muted'
-                                            : 'border-yellow-300/35 bg-yellow-400/12 text-yellow-200 shadow-[0_0_14px_rgba(250,204,21,0.22)]'
-                                    }`}
-                                >
-                                    {badge.code}
-                                </span>
-                                <span className={`font-mono text-[7px] uppercase tracking-[0.12em] ${isLocked ? 'text-muted' : 'text-yellow-200/80'}`}>
-                                    {isLocked ? 'Locked' : 'Earned'}
-                                </span>
-                            </div>
-                            <h3 className={`relative mt-2.5 text-[11px] font-medium ${isLocked ? 'text-white/50' : 'text-yellow-50'}`}>{badge.name}</h3>
-                            <p className={`relative mt-0.5 text-[9px] leading-relaxed ${isLocked ? 'text-muted' : 'text-yellow-100/55'}`}>{badge.description}</p>
-                        </article>
-                    )
-                })}
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {achievements.map((badge) => (
+                    <BadgeCard key={badge.id} badge={badge} />
+                ))}
             </div>
         </section>
     )

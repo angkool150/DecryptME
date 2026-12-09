@@ -11,12 +11,23 @@ const CRYPTO_GOD_SLUGS = [
     'the-onion',
 ]
 
+const FORENSICS_MANIAC_SLUGS = [
+    'dont-tell-kuromi',
+    'silent-message',
+    'hidden-plane',
+    'the-leaked-key',
+]
+
 const ACHIEVEMENT_RULES = {
     FF: ({ totalSolves }) => totalSolves >= 1,
     CR: ({ cryptoSolves }) => cryptoSolves >= 5,
     FO: ({ forensicsSolves }) => forensicsSolves >= 3,
     T100: ({ rank }) => Number.isFinite(rank) && rank <= 100,
     CGOD: ({ cryptoGodSolved }) => cryptoGodSolved >= CRYPTO_GOD_SLUGS.length,
+    H4G: ({ solvedSlugs }) => solvedSlugs.has('dont-tell-kuromi'),
+    FM: ({ forensicsManiacSolved }) => forensicsManiacSolved >= FORENSICS_MANIAC_SLUGS.length,
+    ORB1T: ({ solvedActiveCount, activeChallengeCount }) =>
+        activeChallengeCount > 0 && solvedActiveCount >= activeChallengeCount,
 }
 
 async function getUserAchievementStats(userId) {
@@ -25,12 +36,31 @@ async function getUserAchievementStats(userId) {
             COUNT(*)::int AS total_solves,
             COUNT(*) FILTER (WHERE cat.name = 'Cryptography')::int AS crypto_solves,
             COUNT(*) FILTER (WHERE cat.name = 'Forensics')::int AS forensics_solves,
-            COUNT(*) FILTER (WHERE c.slug = ANY(?))::int AS crypto_god_solved
+            COUNT(*) FILTER (WHERE c.slug = ANY(?))::int AS crypto_god_solved,
+            COUNT(*) FILTER (WHERE c.slug = ANY(?))::int AS forensics_maniac_solved
          FROM solves s
          JOIN challenges c ON c.id = s.challenge_id
          JOIN categories cat ON cat.id = c.category_id
          WHERE s.user_id = ?`,
-        [CRYPTO_GOD_SLUGS, userId]
+        [CRYPTO_GOD_SLUGS, FORENSICS_MANIAC_SLUGS, userId]
+    )
+
+    const [[allProgress]] = await pool.query(
+        `SELECT
+            (SELECT COUNT(*)::int FROM challenges WHERE is_active = TRUE) AS active_challenge_count,
+            COUNT(DISTINCT s.challenge_id)::int AS solved_active_count
+         FROM solves s
+         JOIN challenges c ON c.id = s.challenge_id AND c.is_active = TRUE
+         WHERE s.user_id = ?`,
+        [userId]
+    )
+
+    const [solvedRows] = await pool.query(
+        `SELECT c.slug
+         FROM solves s
+         JOIN challenges c ON c.id = s.challenge_id
+         WHERE s.user_id = ?`,
+        [userId]
     )
 
     // Rank across all active users (same ordering used elsewhere).
@@ -51,6 +81,10 @@ async function getUserAchievementStats(userId) {
         cryptoSolves: Number(counts?.crypto_solves || 0),
         forensicsSolves: Number(counts?.forensics_solves || 0),
         cryptoGodSolved: Number(counts?.crypto_god_solved || 0),
+        forensicsManiacSolved: Number(counts?.forensics_maniac_solved || 0),
+        solvedSlugs: new Set(solvedRows.map((r) => r.slug)),
+        activeChallengeCount: Number(allProgress?.active_challenge_count || 0),
+        solvedActiveCount: Number(allProgress?.solved_active_count || 0),
         rank: rankRow?.rank_position == null ? null : Number(rankRow.rank_position),
     }
 }
@@ -60,7 +94,7 @@ export async function syncUserAchievements(userId) {
 
     const stats = await getUserAchievementStats(userId)
     const [achievements] = await pool.query(
-        `SELECT id, code
+        `SELECT id, code, points_bonus
          FROM achievements
          WHERE is_active = TRUE
            AND code = ANY(?)`,
@@ -78,7 +112,18 @@ export async function syncUserAchievements(userId) {
              ON CONFLICT (user_id, achievement_id) DO NOTHING`,
             [userId, achievement.id]
         )
-        if (result.affectedRows > 0) awarded.push(achievement.code)
+
+        if (result.affectedRows > 0) {
+            awarded.push(achievement.code)
+
+            const bonus = Number(achievement.points_bonus || 0)
+            if (bonus > 0) {
+                await pool.query(
+                    'UPDATE users SET total_points = total_points + ? WHERE id = ?',
+                    [bonus, userId]
+                )
+            }
+        }
     }
 
     return { awarded, stats }

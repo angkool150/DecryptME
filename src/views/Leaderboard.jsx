@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { apiRequest, getStoredUser } from '../lib/api.js'
 import { formatNumber, initials, rankFrame } from '../lib/format.js'
 import RankAvatar from '../components/RankAvatar.jsx'
+import { BadgeStrip } from '../components/AchievementBadges.jsx'
 import { ViewError, ViewLoading } from '../components/ViewState.jsx'
 
 function Leaderboard() {
@@ -29,19 +30,22 @@ function Leaderboard() {
                     avatarUrl: row.avatar_url || null,
                     points: Number(row.points),
                     solved: Number(row.solved_challenges),
+                    badges: Array.isArray(row.badges) ? row.badges : [],
                 }))
 
                 setPlayers(mapped)
 
-                if (data.my_rank) {
+                const me = data.my_rank || data.me
+                if (me) {
                     setMyRank({
-                        rank: Number(data.my_rank.rank_position),
-                        name: data.my_rank.username,
-                        userId: data.my_rank.user_id,
-                        initials: initials(data.my_rank.username),
-                        avatarUrl: data.my_rank.avatar_url || null,
-                        points: Number(data.my_rank.points),
-                        solved: Number(data.my_rank.solved_challenges),
+                        rank: Number(me.rank_position),
+                        name: me.username,
+                        userId: me.user_id,
+                        initials: initials(me.username),
+                        avatarUrl: me.avatar_url || null,
+                        points: Number(me.points),
+                        solved: Number(me.solved_challenges),
+                        badges: Array.isArray(me.badges) ? me.badges : [],
                     })
                 }
             } catch (err) {
@@ -170,13 +174,13 @@ function PodiumCard({ player }) {
                 ) : null}
             </div>
 
-            <div className="relative mt-4 flex items-center gap-3">
+            <div className="relative mt-4 flex items-center gap-3.5 lg:gap-4">
                 <RankAvatar
                     rank={player.rank}
                     src={player.avatarUrl}
                     alt={`${player.name} profile picture`}
                     initials={player.initials}
-                    size="md"
+                    size="podium"
                     ambient
                 />
                 <div className="min-w-0">
@@ -184,6 +188,7 @@ function PodiumCard({ player }) {
                     <p className="mt-0.5 font-mono text-[9px] text-muted">
                         {player.solved} {player.solved === 1 ? 'challenge' : 'challenges'} solved
                     </p>
+                    {player.badges?.length ? <BadgeStrip badges={player.badges} size="sm" fx className="mt-2" /> : null}
                 </div>
             </div>
 
@@ -205,7 +210,7 @@ function RankRow({ player, isYou = false }) {
     return (
         <li
             aria-label={isYou ? 'Your position' : undefined}
-            className={`flex items-center gap-3 px-3 py-3 sm:px-5 ${
+            className={`flex items-center gap-3.5 px-3 py-3.5 sm:gap-4 sm:px-5 ${
                 isYou
                     ? 'border-t border-neon/20 bg-neon/[0.045]'
                     : 'border-t border-white/[0.05] first:border-t-0'
@@ -219,45 +224,48 @@ function RankRow({ player, isYou = false }) {
                 {player.rank}
             </span>
 
-            {frame ? (
-                <RankAvatar
-                    rank={player.rank}
-                    src={player.avatarUrl}
-                    alt={`${player.name} profile picture`}
-                    initials={player.initials}
-                    size="sm"
-                    ambient
-                />
-            ) : (
-                <span
-                    aria-hidden="true"
-                    className={`grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg border font-mono text-[9px] font-semibold ${
-                        isYou
-                            ? 'border-neon/25 bg-neon/10 text-neon'
-                            : 'border-white/[0.07] bg-white/[0.025] text-white/65'
-                    }`}
-                >
-                    {player.avatarUrl ? (
-                        <AvatarImage
-                            src={player.avatarUrl}
-                            alt={`${player.name} profile picture`}
-                            className="size-full rounded-lg object-cover"
-                            fallback={player.initials}
-                        />
-                    ) : (
-                        player.initials
-                    )}
-                </span>
-            )}
+            <div className="flex w-14 shrink-0 items-center justify-center sm:w-16">
+                {frame ? (
+                    <RankAvatar
+                        rank={player.rank}
+                        src={player.avatarUrl}
+                        alt={`${player.name} profile picture`}
+                        initials={player.initials}
+                        size="row"
+                        ambient
+                    />
+                ) : (
+                    <span
+                        aria-hidden="true"
+                        className={`grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl border font-mono text-[11px] font-semibold sm:size-12 ${
+                            isYou
+                                ? 'border-neon/25 bg-neon/10 text-neon'
+                                : 'border-white/[0.07] bg-white/[0.025] text-white/65'
+                        }`}
+                    >
+                        {player.avatarUrl ? (
+                            <AvatarImage
+                                src={player.avatarUrl}
+                                alt={`${player.name} profile picture`}
+                                className="size-full rounded-xl object-cover"
+                                fallback={player.initials}
+                            />
+                        ) : (
+                            player.initials
+                        )}
+                    </span>
+                )}
+            </div>
 
             <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                     <p className="truncate text-[12.5px] font-medium text-white">{player.name}</p>
                     {isYou ? (
                         <span className="rounded border border-neon/25 bg-neon/10 px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-[0.1em] text-neon">
                             You
                         </span>
                     ) : null}
+                    {player.badges?.length ? <BadgeStrip badges={player.badges} size="sm" fx className="min-w-0" /> : null}
                 </div>
                 <p className="mt-0.5 truncate font-mono text-[9px] text-muted">
                     {player.solved} {player.solved === 1 ? 'solved' : 'solved'}
