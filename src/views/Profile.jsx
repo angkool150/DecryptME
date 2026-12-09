@@ -21,49 +21,55 @@ function Profile() {
     const storedUser = getStoredUser()
     const isAdminAccount = storedUser?.account === 'admin' || storedUser?.role === 'admin'
 
-    async function fetchProfile(silent = false) {
-        const currentStoredUser = getStoredUser()
-        const currentIsAdmin = currentStoredUser?.account === 'admin' || currentStoredUser?.role === 'admin'
-
-        try {
-            if (!silent) setLoading(true)
-            const data = await apiRequest('/api/users/me', {
-                errorMessage: 'Failed to load operator profile',
-                includeServerError: false,
-            })
-            setProfileData(data)
-            setNameDraft(data?.user?.username || '')
-            setError(null)
-        } catch (err) {
-            if (currentIsAdmin && currentStoredUser?.username) {
-                setProfileData({
-                    user: {
-                        username: currentStoredUser.username,
-                        email: currentStoredUser.email || '',
-                        role: 'admin',
-                        account: 'admin',
-                        bio: 'DecryptMe platform administrator',
-                        total_points: 0,
-                        solved_count: 0,
-                        rank: '-',
-                        created_at: null,
-                    },
-                    skills: [],
-                    activity: [],
-                    achievements: [],
-                })
-                setNameDraft(currentStoredUser.username)
-                setError(null)
-            } else {
-                setError(err.message)
-            }
-        } finally {
-            if (!silent) setLoading(false)
-        }
-    }
-
     useEffect(() => {
+        let active = true
+
+        async function fetchProfile() {
+            const currentStoredUser = getStoredUser()
+            const currentIsAdmin = currentStoredUser?.account === 'admin' || currentStoredUser?.role === 'admin'
+
+            try {
+                const data = await apiRequest('/api/users/me', {
+                    errorMessage: 'Failed to load operator profile',
+                    includeServerError: false,
+                })
+                if (!active) return
+                setProfileData(data)
+                setNameDraft(data?.user?.username || '')
+                setError(null)
+            } catch (err) {
+                if (!active) return
+                if (currentIsAdmin && currentStoredUser?.username) {
+                    setProfileData({
+                        user: {
+                            username: currentStoredUser.username,
+                            email: currentStoredUser.email || '',
+                            role: 'admin',
+                            account: 'admin',
+                            bio: 'DecryptMe platform administrator',
+                            total_points: 0,
+                            solved_count: 0,
+                            rank: '-',
+                            created_at: null,
+                        },
+                        skills: [],
+                        activity: [],
+                        achievements: [],
+                    })
+                    setNameDraft(currentStoredUser.username)
+                    setError(null)
+                } else {
+                    setError(err.message)
+                }
+            } finally {
+                if (active) setLoading(false)
+            }
+        }
+
         fetchProfile()
+        return () => {
+            active = false
+        }
     }, [])
 
     async function uploadAvatar(file) {
@@ -559,16 +565,18 @@ function BadgeCard({ badge }) {
     const meta = badgeMeta(badge.code) || {}
     const effect = meta.effect || 'gold'
     const image = meta.image || `/badges/${String(badge.code || '').toLowerCase()}.png`
-    const [sampled, setSampled] = useState(() => getCachedBadgeColor(image))
+    const cached = getCachedBadgeColor(image)
+    const [loadedSample, setLoadedSample] = useState(null)
+    const sampled = cached || (loadedSample?.image === image ? loadedSample.value : null)
 
     useEffect(() => {
         let active = true
-        if (!image) return undefined
-        const cached = getCachedBadgeColor(image)
-        if (cached) { setSampled(cached); return undefined }
-        loadBadgeColor(image).then((value) => { if (active && value) setSampled(value) })
+        if (!image || cached) return undefined
+        loadBadgeColor(image).then((value) => {
+            if (active && value) setLoadedSample({ image, value })
+        })
         return () => { active = false }
-    }, [image])
+    }, [image, cached])
 
     const color = sampled?.color || meta?.color || '#facc15'
     const glow = sampled?.glow || meta?.glow || 'rgba(250,204,21,0.35)'

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { apiRequest } from '../../lib/api.js'
+import { cx, formatDateTime } from './helpers.js'
 import {
     Badge,
     DangerButton,
@@ -17,8 +18,6 @@ import {
     SecondaryButton,
     Select,
     Spinner,
-    cx,
-    formatDateTime,
     textareaClass,
 } from './ui.jsx'
 
@@ -52,30 +51,55 @@ function ReportsSection({ onDataChanged }) {
     const [saving, setSaving] = useState(false)
     const [modalError, setModalError] = useState('')
 
+    const fetchReportsData = useCallback(async () => {
+        const query = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : ''
+        return apiRequest(`/api/admin/reports${query}`)
+    }, [statusFilter])
+
+    const applyReportsData = useCallback((data) => {
+        setReports(data.reports || [])
+        if (data.counts) {
+            setCounts({
+                open: Number(data.counts.open || 0),
+                in_progress: Number(data.counts.in_progress || 0),
+                resolved: Number(data.counts.resolved || 0),
+            })
+        }
+        setError('')
+    }, [])
+
     const refresh = useCallback(async () => {
         setLoading(true)
         try {
-            const query = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : ''
-            const data = await apiRequest(`/api/admin/reports${query}`)
-            setReports(data.reports || [])
-            if (data.counts) {
-                setCounts({
-                    open: Number(data.counts.open || 0),
-                    in_progress: Number(data.counts.in_progress || 0),
-                    resolved: Number(data.counts.resolved || 0),
-                })
-            }
-            setError('')
+            const data = await fetchReportsData()
+            applyReportsData(data)
         } catch (err) {
             setError(err.message)
         } finally {
             setLoading(false)
         }
-    }, [statusFilter])
+    }, [fetchReportsData, applyReportsData])
 
     useEffect(() => {
-        refresh()
-    }, [refresh])
+        let active = true
+
+        async function load() {
+            setLoading(true)
+            try {
+                const data = await fetchReportsData()
+                if (active) applyReportsData(data)
+            } catch (err) {
+                if (active) setError(err.message)
+            } finally {
+                if (active) setLoading(false)
+            }
+        }
+
+        load()
+        return () => {
+            active = false
+        }
+    }, [fetchReportsData, applyReportsData])
 
     function openEdit(report) {
         setEditing(report)

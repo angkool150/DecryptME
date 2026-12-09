@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { apiRequest } from '../lib/api.js'
+import { formatDateTime } from './admin/helpers.js'
 import {
     Badge,
     EmptyState,
@@ -13,7 +14,6 @@ import {
     PrimaryButton,
     Select,
     Spinner,
-    formatDateTime,
     inputClass,
     textareaClass,
 } from './admin/ui.jsx'
@@ -49,13 +49,19 @@ function ReportProblem() {
     const [reports, setReports] = useState([])
     const [loadingReports, setLoadingReports] = useState(true)
 
+    const queryMyReports = useCallback(
+        () =>
+            apiRequest('/api/reports/mine', {
+                errorMessage: 'Failed to load your reports.',
+                includeServerError: false,
+            }),
+        [],
+    )
+
     const loadReports = useCallback(async () => {
         setLoadingReports(true)
         try {
-            const data = await apiRequest('/api/reports/mine', {
-                errorMessage: 'Failed to load your reports.',
-                includeServerError: false,
-            })
+            const data = await queryMyReports()
             setReports(data.reports || [])
         } catch {
             // Keep the form usable even if the recent-report list cannot load.
@@ -63,11 +69,27 @@ function ReportProblem() {
         } finally {
             setLoadingReports(false)
         }
-    }, [])
+    }, [queryMyReports])
 
     useEffect(() => {
-        loadReports()
-    }, [loadReports])
+        let active = true
+
+        async function init() {
+            try {
+                const data = await queryMyReports()
+                if (active) setReports(data.reports || [])
+            } catch {
+                if (active) setReports([])
+            } finally {
+                if (active) setLoadingReports(false)
+            }
+        }
+
+        init()
+        return () => {
+            active = false
+        }
+    }, [queryMyReports])
 
     async function submit(event) {
         event.preventDefault()

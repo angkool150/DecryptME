@@ -72,21 +72,18 @@ export function BadgeIcon({ code, name, size = 'sm', className = '', showLabel =
     const image = meta?.image || `/badges/${String(code || '').toLowerCase()}.png`
     const label = name || meta?.label || code
     const px = size === 'xs' ? 'size-5' : size === 'md' ? 'size-10' : size === 'lg' ? 'size-14' : 'size-6'
-    const [sampled, setSampled] = useState(() => getCachedBadgeColor(image))
+    const cached = getCachedBadgeColor(image)
+    const [loadedSample, setLoadedSample] = useState(null)
+    const sampled = cached || (loadedSample?.image === image ? loadedSample.value : null)
 
     useEffect(() => {
         let active = true
-        if (!image) return undefined
-        const cached = getCachedBadgeColor(image)
-        if (cached) {
-            setSampled(cached)
-            return undefined
-        }
+        if (!image || cached) return undefined
         loadBadgeColor(image).then((value) => {
-            if (active && value) setSampled(value)
+            if (active && value) setLoadedSample({ image, value })
         })
         return () => { active = false }
-    }, [image])
+    }, [image, cached])
 
     const color = sampled?.color || meta?.color || '#facc15'
     const glow = sampled?.glow || meta?.glow || 'rgba(250,204,21,0.35)'

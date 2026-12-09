@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import AppLayout from './AppLayout.jsx'
 import { getToken } from '../lib/api.js'
@@ -14,22 +14,24 @@ function activeItemFor(pathname) {
     return 'Dashboard'
 }
 
-// Client-side auth gate kept from the original SPA: the JWT lives in
-// localStorage and is sent as an Authorization header by the API client.
+const subscribeNoop = () => () => {}
+const getClientHasToken = () => Boolean(getToken())
+const getServerHasToken = () => false
+
+// Client-side auth gate: the Supabase Auth JWT lives in localStorage and is
+// sent as an Authorization Bearer header by the API client.
 export default function AppShell({ children }) {
     const pathname = usePathname() || '/'
     const router = useRouter()
-    const [ready, setReady] = useState(false)
+    const hasToken = useSyncExternalStore(subscribeNoop, getClientHasToken, getServerHasToken)
 
     useEffect(() => {
         if (!getToken()) {
             router.replace('/login')
-            return
         }
-        setReady(true)
-    }, [router, pathname])
+    }, [router, pathname, hasToken])
 
-    if (!ready) {
+    if (!hasToken) {
         return <div className="min-h-svh bg-void" aria-busy="true" />
     }
 

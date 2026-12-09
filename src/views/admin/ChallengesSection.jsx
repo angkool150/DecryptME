@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { apiRequest, getToken, readJson } from '../../lib/api.js'
+import { cx, formatDateTime } from './helpers.js'
 import {
     Badge,
     EmptyState,
@@ -15,8 +16,6 @@ import {
     SecondaryButton,
     Select,
     Spinner,
-    cx,
-    formatDateTime,
     inputClass,
     textareaClass,
 } from './ui.jsx'
@@ -122,8 +121,27 @@ function ChallengesSection({ onDataChanged }) {
     }, [])
 
     useEffect(() => {
-        refresh()
-    }, [refresh])
+        let active = true
+
+        async function init() {
+            try {
+                const data = await apiRequest('/api/admin/challenges')
+                if (!active) return
+                setChallenges(data.challenges || [])
+                setCategories(data.categories || [])
+                setError('')
+            } catch (err) {
+                if (active) setError(err.message)
+            } finally {
+                if (active) setLoading(false)
+            }
+        }
+
+        init()
+        return () => {
+            active = false
+        }
+    }, [])
 
     const filtered = useMemo(() => {
         const needle = search.trim().toLowerCase()

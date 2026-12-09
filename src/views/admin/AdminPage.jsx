@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiRequest, clearSession, getStoredUser } from '../../lib/api.js'
 import { navigate } from '../../navigation.js'
-import { Spinner, ErrorBanner, initials } from './ui.jsx'
+import { initials } from './helpers.js'
+import { Spinner, ErrorBanner } from './ui.jsx'
 import OverviewSection from './OverviewSection.jsx'
 import ChallengesSection from './ChallengesSection.jsx'
 import SubmissionsSection from './SubmissionsSection.jsx'
@@ -47,8 +48,26 @@ function AdminPage() {
     }, [])
 
     useEffect(() => {
-        loadOverview()
-    }, [loadOverview])
+        let active = true
+
+        async function init() {
+            try {
+                const data = await apiRequest('/api/admin/overview')
+                if (!active) return
+                setOverview(data)
+                setError('')
+            } catch (err) {
+                if (active) setError(err.message)
+            } finally {
+                if (active) setChecking(false)
+            }
+        }
+
+        init()
+        return () => {
+            active = false
+        }
+    }, [])
 
     async function handleSignOut() {
         try {

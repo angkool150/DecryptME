@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import ChallengeCard from '../components/ChallengeCard.jsx'
 import ChallengeModal from '../components/ChallengeModal.jsx'
 import { apiRequest } from '../lib/api.js'
+import { useReloadToken } from '../lib/hooks.js'
 import { ViewError, ViewLoading } from '../components/ViewState.jsx'
 
 function Challenges() {
@@ -44,25 +45,31 @@ function Challenges() {
         setDifficulty('all')
     }
 
-    const fetchChallenges = useCallback(async () => {
-        try {
-            setLoading(true)
-            const data = await apiRequest('/api/challenges', {
-                errorMessage: 'Failed to fetch challenges from database',
-                includeServerError: false,
-            })
-
-            setCategories(data)
-        } catch (err) {
-            setError(err.message)
-        } finally {
-            setLoading(false)
-        }
-    }, [])
+    const [reloadToken, reloadChallenges] = useReloadToken()
 
     useEffect(() => {
-        fetchChallenges()
-    }, [fetchChallenges])
+        let active = true
+
+        async function load() {
+            try {
+                setLoading(true)
+                const data = await apiRequest('/api/challenges', {
+                    errorMessage: 'Failed to fetch challenges from database',
+                    includeServerError: false,
+                })
+                if (active) setCategories(data)
+            } catch (err) {
+                if (active) setError(err.message)
+            } finally {
+                if (active) setLoading(false)
+            }
+        }
+
+        load()
+        return () => {
+            active = false
+        }
+    }, [reloadToken])
 
     const openChallenge = (challenge, category) => {
         setActiveChallenge({ ...challenge, category })
@@ -71,8 +78,8 @@ function Challenges() {
     const closeChallenge = useCallback(() => setActiveChallenge(null), [])
 
     const handleChallengeSolved = useCallback(() => {
-        fetchChallenges()
-    }, [fetchChallenges])
+        reloadChallenges()
+    }, [reloadChallenges])
 
     return (
         <main className="relative z-10 mx-auto w-full max-w-[1360px] flex-1 px-5 pb-14 pt-7 sm:px-8 lg:pt-9">

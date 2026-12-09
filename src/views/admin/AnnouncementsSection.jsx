@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { apiRequest } from '../../lib/api.js'
+import { cx, formatDateTime } from './helpers.js'
 import {
     Badge,
     DangerButton,
@@ -15,8 +16,6 @@ import {
     RowButton,
     SecondaryButton,
     Spinner,
-    cx,
-    formatDateTime,
     inputClass,
     textareaClass,
 } from './ui.jsx'
@@ -50,8 +49,26 @@ function AnnouncementsSection({ onDataChanged }) {
     }, [])
 
     useEffect(() => {
-        refresh()
-    }, [refresh])
+        let active = true
+
+        async function init() {
+            try {
+                const data = await apiRequest('/api/admin/announcements')
+                if (!active) return
+                setAnnouncements(data.announcements || [])
+                setError('')
+            } catch (err) {
+                if (active) setError(err.message)
+            } finally {
+                if (active) setLoading(false)
+            }
+        }
+
+        init()
+        return () => {
+            active = false
+        }
+    }, [])
 
     function openNew() {
         setEditing(null)
