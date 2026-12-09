@@ -43,7 +43,7 @@ export async function requireAuth(req, res, next) {
         }
 
         // Best-effort activity touch; throttled in SQL to avoid a write on every request.
-        touchSession(session.session_id).catch(() => {})
+        touchSession(session.id).catch(() => {})
 
         return next()
     } catch (err) {

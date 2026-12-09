@@ -48,8 +48,7 @@ export default function AuthCallbackPage() {
                 const payload = await readJson(response, { fallback: {} })
                 if (!response.ok) throw new Error(payload.error || 'Could not complete sign-in.')
 
-                setSession(payload.token, payload.user)
-                await supabase.auth.signOut().catch(() => {})
+                await setSession(session.access_token, payload.user, session.refresh_token)
 
                 if (active) setMessage('Signed in. Redirecting…')
                 window.location.replace('/')

@@ -146,24 +146,37 @@ function renderStepText(text) {
     })
 }
 
-function StepsPanel({ steps }) {
+function StepsPanel({ steps = [] }) {
     const [stepsOpen, setStepsOpen] = useState(false)
     const [openWiki, setOpenWiki] = useState(null) // index of expanded wiki entry
+    const stepsBodyRef = useRef(null)
 
     const toggleWiki = (index) =>
         setOpenWiki((prev) => (prev === index ? null : index))
 
     return (
-        <div className="w-full border-t border-neon/20 md:w-[380px] md:border-l md:border-t-0">
+        <div className="w-full shrink-0 border-t border-neon/20 md:flex md:min-h-0 md:w-[380px] md:flex-col md:border-l md:border-t-0">
             {/* ── Steps toggle header ── */}
             <button
                 type="button"
                 onClick={() => {
-                    setStepsOpen((prev) => !prev)
-                    if (stepsOpen) setOpenWiki(null)
+                    const nextOpen = !stepsOpen
+                    setStepsOpen(nextOpen)
+                    if (!nextOpen) {
+                        setOpenWiki(null)
+                    } else {
+                        window.requestAnimationFrame(() => {
+                            if (window.innerWidth < 768) {
+                                stepsBodyRef.current?.scrollIntoView({
+                                    behavior: 'smooth',
+                                    block: 'nearest',
+                                })
+                            }
+                        })
+                    }
                 }}
                 aria-expanded={stepsOpen}
-                className="flex w-full items-center justify-between gap-3 bg-black/30 px-6 py-4 pr-14 text-left transition hover:bg-white/[0.03] md:pl-8 md:pr-14"
+                className="sticky top-0 z-10 flex w-full shrink-0 items-center justify-between gap-3 bg-[#080c09]/95 px-6 py-4 pr-14 text-left backdrop-blur-xs transition hover:bg-white/[0.04] md:static md:bg-black/30 md:pl-8 md:pr-14 md:backdrop-blur-none"
             >
                 <span className="font-mono text-sm uppercase tracking-[0.2em] text-neon/75">
                     Steps to solve
@@ -178,7 +191,10 @@ function StepsPanel({ steps }) {
 
             {/* ── Collapsible body ── */}
             {stepsOpen && (
-                <div className="overflow-y-auto bg-black/30 px-6 pb-6 md:max-h-[calc(90vh-56px)] md:px-8">
+                <div
+                    ref={stepsBodyRef}
+                    className="bg-black/30 px-6 pb-6 md:max-h-[calc(90vh-56px)] md:max-h-[calc(90dvh-56px)] md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:px-8"
+                >
                     <ol className="mt-5 space-y-3">
                         {steps.map((step, index) => (
                             <li key={index} className="rounded-lg border border-neon/10 bg-black/20">
@@ -446,7 +462,7 @@ function ChallengeModal({ challenge, onClose, onSolved }) {
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="challenge-modal-title"
-                className="relative flex max-h-[90vh] w-full max-w-[1100px] flex-col overflow-hidden rounded-xl border border-neon/30 bg-[#0b0f0c] shadow-2xl md:flex-row"
+                className="relative flex max-h-[90vh] max-h-[90dvh] w-full max-w-[1100px] flex-col overflow-hidden rounded-xl border border-neon/30 bg-[#0b0f0c] shadow-2xl"
                 onClick={(event) => {
                     backdropPointerDownRef.current = false
                     event.stopPropagation()
@@ -457,13 +473,14 @@ function ChallengeModal({ challenge, onClose, onSolved }) {
                     type="button"
                     onClick={onClose}
                     aria-label="Close challenge"
-                    className="absolute right-3 top-3 z-10 grid size-9 place-items-center rounded-lg text-2xl leading-none text-neon/70 transition hover:bg-white/[0.06] hover:text-neon"
+                    className="absolute right-3 top-3 z-20 grid size-9 place-items-center rounded-lg bg-[#0b0f0c]/85 text-2xl leading-none text-neon/70 backdrop-blur-xs transition hover:bg-white/[0.06] hover:text-neon"
                 >
                     ×
                 </button>
 
-                {/* LEFT: the question */}
-                <section className="flex-1 overflow-y-auto p-6 md:p-8">
+                <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch] md:flex-row md:overflow-hidden">
+                    {/* LEFT: the question */}
+                    <section className="shrink-0 p-6 md:max-h-[90vh] md:max-h-[90dvh] md:min-h-0 md:flex-1 md:shrink md:overflow-y-auto md:overscroll-contain md:p-8">
                     <p className="font-mono text-xs uppercase tracking-[0.2em] text-neon/60">
                         {challenge.category} · {challenge.points} pts
                     </p>
@@ -639,8 +656,9 @@ function ChallengeModal({ challenge, onClose, onSolved }) {
                     ) : null}
                 </section>
 
-                {/* RIGHT: steps to solve (collapsible) + per-step wiki */}
-                <StepsPanel steps={challenge.steps} />
+                    {/* RIGHT: steps to solve (collapsible) + per-step wiki */}
+                    <StepsPanel steps={challenge.steps} />
+                </div>
             </div>
         </div>,
         document.body,

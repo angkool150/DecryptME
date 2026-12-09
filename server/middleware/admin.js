@@ -40,7 +40,7 @@ export async function requireAdmin(req, res, next) {
         req.admin = { id: session.id, username: session.username, role: 'admin', is_active: true }
         req.auth = { sessionId: session.session_id, token }
 
-        touchSession(session.session_id).catch(() => {})
+        touchSession(session.id).catch(() => {})
 
         return next()
     } catch (err) {

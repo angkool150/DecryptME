@@ -1,5 +1,7 @@
 'use client'
 
+import { getSupabaseBrowser } from './supabase-browser.js'
+
 export class ApiError extends Error {
     constructor(message, status, payload = null) {
         super(message)
@@ -9,21 +11,71 @@ export class ApiError extends Error {
     }
 }
 
-export function getToken() {
-    if (typeof window === 'undefined') return null
-    return localStorage.getItem('auth_token')
+let listenerBound = false
+
+function isJwt(token) {
+    return typeof token === 'string' && token.split('.').length === 3
 }
 
-export function setSession(token, user) {
+function ensureSupabaseSync() {
+    if (listenerBound || typeof window === 'undefined') return
+    const supabase = getSupabaseBrowser()
+    if (!supabase) return
+    listenerBound = true
+
+    supabase.auth.onAuthStateChange((event, session) => {
+        if ((event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN') && session?.access_token) {
+            if (localStorage.getItem('auth_user')) {
+                localStorage.setItem('auth_token', session.access_token)
+            }
+        } else if (event === 'SIGNED_OUT') {
+            localStorage.removeItem('auth_token')
+            localStorage.removeItem('auth_user')
+        }
+    })
+}
+
+export function getToken() {
+    if (typeof window === 'undefined') return null
+    ensureSupabaseSync()
+
+    const token = localStorage.getItem('auth_token')
+    if (!token) return null
+
+    // Drop legacy pre-JWT opaque session tokens so the user cleanly re-authenticates once.
+    if (!isJwt(token)) {
+        localStorage.removeItem('auth_token')
+        localStorage.removeItem('auth_user')
+        return null
+    }
+
+    return token
+}
+
+export async function setSession(token, user, refreshToken = null) {
     if (typeof window === 'undefined') return
+    ensureSupabaseSync()
     localStorage.setItem('auth_token', token)
     localStorage.setItem('auth_user', JSON.stringify(user))
+
+    if (refreshToken && isJwt(token)) {
+        const supabase = getSupabaseBrowser()
+        if (supabase) {
+            await supabase.auth
+                .setSession({ access_token: token, refresh_token: refreshToken })
+                .catch(() => {})
+        }
+    }
 }
 
 export function clearSession() {
     if (typeof window === 'undefined') return
     localStorage.removeItem('auth_token')
     localStorage.removeItem('auth_user')
+    const supabase = getSupabaseBrowser()
+    if (supabase) {
+        supabase.auth.signOut().catch(() => {})
+    }
 }
 
 export function getStoredUser() {
@@ -58,7 +110,23 @@ export async function readJson(response, { fallback = { error: 'Unexpected serve
 }
 
 export async function apiRequest(path, { method = 'GET', body, signal, errorMessage, includeServerError = true } = {}) {
-    const token = getToken()
+    let token = getToken()
+
+    // If the cached JWT is within 30s of expiry, let Supabase refresh it before sending.
+    if (token && typeof window !== 'undefined') {
+        try {
+            const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
+            if (payload?.exp && payload.exp * 1000 - Date.now() < 30_000) {
+                const supabase = getSupabaseBrowser()
+                const { data } = (await supabase?.auth.getSession()) || {}
+                if (data?.session?.access_token) {
+                    token = data.session.access_token
+                    localStorage.setItem('auth_token', token)
+                }
+            }
+        } catch {}
+    }
+
     const headers = { Accept: 'application/json' }
 
     if (token) headers.Authorization = `Bearer ${token}`
@@ -75,6 +143,12 @@ export async function apiRequest(path, { method = 'GET', body, signal, errorMess
     const payload = text ? parseJsonText(text, { error: text }) : null
 
     if (!response.ok) {
+        if (response.status === 401 && token && typeof window !== 'undefined' && !path.startsWith('/api/auth/')) {
+            clearSession()
+            if (!window.location.pathname.startsWith('/login')) {
+                window.location.href = '/login'
+            }
+        }
         const message = includeServerError
             ? payload?.error || errorMessage || `Request failed (${response.status}).`
             : errorMessage || `Request failed (${response.status}).`

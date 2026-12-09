@@ -1,102 +1,124 @@
 // server/lib/sessions.js
-// Opaque, database-backed session tokens for authenticated users.
-// The raw token is returned to the client once; only a SHA-256 hash is stored.
+// Verifies Supabase Auth JWT access tokens and resolves the linked public.users
+// row for RBAC (role, is_active). No custom user_sessions table is required.
 
 import crypto from 'crypto'
 import pool from '../db.js'
-import { hashIp } from './audit.js'
+import { getSupabaseUserFromAccessToken, signOutSupabaseAccessToken } from './supabase-admin.js'
 
-const SESSION_TTL_DAYS = Math.max(1, Number(process.env.SESSION_TTL_DAYS || 1))
+const JWT_VERIFY_CACHE_TTL_MS = 15_000
 const TOUCH_INTERVAL_MINUTES = 5
 
-export function hashSessionToken(token) {
+// Short-lived cache of verified JWT -> Supabase Auth identity so parallel page
+// requests don't repeat HTTPS auth.getUser() calls within the same few seconds.
+// Evicted immediately on logout/revocation, while public.users (role, is_active)
+// is still queried on every request for instant RBAC enforcement.
+const verifiedJwtCache = new Map()
+
+function hashToken(token) {
     return crypto.createHash('sha256').update(String(token)).digest('hex')
 }
 
-export function createSessionToken() {
-    return crypto.randomBytes(32).toString('base64url')
+function isJwtFormat(token) {
+    return typeof token === 'string' && token.split('.').length === 3
 }
 
-function cleanUserAgent(value) {
-    const ua = String(value || '').trim()
-    return ua ? ua.slice(0, 255) : null
-}
-
-export async function createSession({ userId, req }) {
-    const token = createSessionToken()
-    const tokenHash = hashSessionToken(token)
-    const ipHash = hashIp(req?.ip || req?.socket?.remoteAddress || '')
-    const userAgent = cleanUserAgent(req?.get?.('user-agent'))
-
-    const [rows] = await pool.query(
-        `INSERT INTO user_sessions (user_id, token_hash, expires_at, ip_hash, user_agent)
-         VALUES (?, ?, NOW() + (? * INTERVAL '1 day'), ?, ?)
-         RETURNING id, expires_at`,
-        [userId, tokenHash, SESSION_TTL_DAYS, ipHash, userAgent]
-    )
-
-    return {
-        token,
-        sessionId: rows[0]?.id ?? null,
-        expiresAt: rows[0]?.expires_at ?? null,
+function getJwtExpMs(token) {
+    try {
+        const payloadJson = Buffer.from(token.split('.')[1], 'base64url').toString('utf8')
+        const payload = JSON.parse(payloadJson)
+        return typeof payload?.exp === 'number' ? payload.exp * 1000 : null
+    } catch {
+        return null
     }
 }
 
-export async function getActiveSession(token) {
-    const tokenHash = hashSessionToken(token)
-    const [rows] = await pool.query(
-        `SELECT
-            s.id AS session_id,
-            s.user_id,
-            s.expires_at,
-            s.last_used_at,
-            u.id,
-            u.username,
-            u.email,
-            u.role,
-            u.is_active
-         FROM user_sessions s
-         JOIN users u ON u.id = s.user_id
-         WHERE s.token_hash = ?
-           AND s.revoked_at IS NULL
-           AND s.expires_at > NOW()
-         LIMIT 1`,
-        [tokenHash]
-    )
+async function verifySupabaseJwt(token) {
+    if (!isJwtFormat(token)) return null
 
-    return rows[0] || null
+    const now = Date.now()
+    const expMs = getJwtExpMs(token)
+    if (expMs !== null && expMs <= now) return null
+
+    const key = hashToken(token)
+    const cached = verifiedJwtCache.get(key)
+    if (cached && cached.expiresAt > now) {
+        return cached.sbUser
+    }
+
+    const { user: sbUser, error } = await getSupabaseUserFromAccessToken(token)
+    if (error || !sbUser?.id) {
+        verifiedJwtCache.delete(key)
+        return null
+    }
+
+    const cacheUntil = expMs ? Math.min(expMs, now + JWT_VERIFY_CACHE_TTL_MS) : now + JWT_VERIFY_CACHE_TTL_MS
+    if (verifiedJwtCache.size > 500) {
+        for (const [k, v] of verifiedJwtCache) {
+            if (v.expiresAt <= now) verifiedJwtCache.delete(k)
+        }
+    }
+    verifiedJwtCache.set(key, { sbUser, expiresAt: cacheUntil })
+    return sbUser
 }
 
-export async function touchSession(sessionId) {
-    if (!sessionId) return
+export async function getActiveSession(token) {
+    const sbUser = await verifySupabaseJwt(token)
+    if (!sbUser) return null
+
+    const email = sbUser.email ? String(sbUser.email).toLowerCase() : null
+    const [rows] = await pool.query(
+        `SELECT id, auth_user_id, username, email, role, is_active
+         FROM users
+         WHERE auth_user_id = ?
+            OR (?::text IS NOT NULL AND lower(email) = lower(?))
+         ORDER BY (auth_user_id = ?) DESC
+         LIMIT 1`,
+        [sbUser.id, email, email, sbUser.id]
+    )
+
+    const user = rows[0]
+    if (!user) return null
+
+    if (!user.auth_user_id && sbUser.id) {
+        pool.query('UPDATE users SET auth_user_id = COALESCE(auth_user_id, ?) WHERE id = ?', [
+            sbUser.id,
+            user.id,
+        ]).catch(() => {})
+    }
+
+    return {
+        session_id: sbUser.id,
+        user_id: user.id,
+        auth_user_id: sbUser.id,
+        id: user.id,
+        username: user.username,
+        email: user.email,
+        role: user.role,
+        is_active: user.is_active,
+    }
+}
+
+export async function touchSession(userId) {
+    if (!userId) return
     await pool.query(
-        `UPDATE user_sessions
-         SET last_used_at = NOW()
+        `UPDATE users
+         SET last_seen_at = NOW()
          WHERE id = ?
-           AND revoked_at IS NULL
-           AND last_used_at < NOW() - (? * INTERVAL '1 minute')`,
-        [sessionId, TOUCH_INTERVAL_MINUTES]
+           AND (last_seen_at IS NULL OR last_seen_at < NOW() - (? * INTERVAL '1 minute'))`,
+        [userId, TOUCH_INTERVAL_MINUTES]
     )
 }
 
 export async function revokeSessionByToken(token) {
-    const tokenHash = hashSessionToken(token)
-    const [result] = await pool.query(
-        `UPDATE user_sessions
-         SET revoked_at = NOW()
-         WHERE token_hash = ?
-           AND revoked_at IS NULL`,
-        [tokenHash]
-    )
-    return result.affectedRows > 0
+    if (!token) return false
+    verifiedJwtCache.delete(hashToken(token))
+    return signOutSupabaseAccessToken(token, 'local')
 }
 
-export async function revokeAllUserSessions(userId) {
-    await pool.query(
-        `UPDATE user_sessions
-         SET revoked_at = NOW()
-         WHERE user_id = ?
-           AND revoked_at IS NULL`,
-        [userId]
-    )
+export async function revokeAllUserSessions(_userId, accessToken = null) {
+    verifiedJwtCache.clear()
+    if (accessToken) {
+        await signOutSupabaseAccessToken(accessToken, 'global')
+    }
 }

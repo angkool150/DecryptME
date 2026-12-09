@@ -14,7 +14,6 @@ dist-ssr
 server/.env
 server/.env.*
 !server/.env.example
-.sql
 
 # Logs
 logs

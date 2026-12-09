@@ -84,7 +84,7 @@ function Login() {
       })
       const data = await readJson(response)
       if (!response.ok) throw new Error(data.error || 'Failed to authenticate.')
-      setSession(data.token, data.user)
+      await setSession(data.token, data.user, data.refreshToken)
       window.location.href = '/'
     } catch (err) {
       setStatus({ type: 'error', text: err.message || 'Login failed. Please check your credentials.' })

@@ -94,7 +94,7 @@ export async function syncUserAchievements(userId) {
 
     const stats = await getUserAchievementStats(userId)
     const [achievements] = await pool.query(
-        `SELECT id, code, points_bonus
+        `SELECT id, code, name, points_bonus
          FROM achievements
          WHERE is_active = TRUE
            AND code = ANY(?)`,
@@ -105,25 +105,40 @@ export async function syncUserAchievements(userId) {
     if (earned.length === 0) return { awarded: [], stats }
 
     const awarded = []
-    for (const achievement of earned) {
-        const [result] = await pool.query(
-            `INSERT INTO user_achievements (user_id, achievement_id, unlocked_at)
-             VALUES (?, ?, NOW())
-             ON CONFLICT (user_id, achievement_id) DO NOTHING`,
-            [userId, achievement.id]
-        )
+    const conn = await pool.getConnection()
+    try {
+        await conn.beginTransaction()
+        for (const achievement of earned) {
+            const [result] = await conn.query(
+                `INSERT INTO user_achievements (user_id, achievement_id, unlocked_at)
+                 VALUES (?, ?, NOW())
+                 ON CONFLICT (user_id, achievement_id) DO NOTHING`,
+                [userId, achievement.id]
+            )
 
-        if (result.affectedRows > 0) {
-            awarded.push(achievement.code)
+            if (result.affectedRows > 0) {
+                awarded.push(achievement.code)
 
-            const bonus = Number(achievement.points_bonus || 0)
-            if (bonus > 0) {
-                await pool.query(
-                    'UPDATE users SET total_points = total_points + ? WHERE id = ?',
-                    [bonus, userId]
-                )
+                const bonus = Number(achievement.points_bonus || 0)
+                if (bonus > 0) {
+                    await conn.query(
+                        `INSERT INTO point_transactions (user_id, amount, source_type, description)
+                         VALUES (?, ?, 'achievement', ?)`,
+                        [userId, bonus, `Achievement unlocked: ${achievement.name} (${achievement.code})`]
+                    )
+                    await conn.query(
+                        'UPDATE users SET total_points = total_points + ? WHERE id = ?',
+                        [bonus, userId]
+                    )
+                }
             }
         }
+        await conn.commit()
+    } catch (err) {
+        await conn.rollback().catch(() => {})
+        throw err
+    } finally {
+        conn.release()
     }
 
     return { awarded, stats }

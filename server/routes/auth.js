@@ -1,9 +1,9 @@
 // server/routes/auth.js
-// POST /api/auth/login            — validates credentials, creates a session, returns session token
+// POST /api/auth/login            — authenticates via Supabase Auth and returns Supabase JWT access + refresh tokens
 // POST /api/auth/register         — reserves account (inactive) + stores bcrypt hash; client triggers Supabase verification email
-// POST /api/auth/sync             — verifies Supabase access token, activates/links public.users, creates a session
-// POST /api/auth/reset-password   — verifies recovery access token and sets bcrypt hash in public.users
-// POST /api/auth/logout           — revokes the current session and clears presence
+// POST /api/auth/sync             — verifies Supabase JWT access token and activates/links public.users
+// POST /api/auth/reset-password   — verifies recovery JWT access token and syncs bcrypt hash in public.users
+// POST /api/auth/logout           — signs out the Supabase JWT session and clears presence
 // GET  /api/auth/stats            — public stats
 //
 // Security: all DB access is parameterized, inputs are validated/length-limited,
@@ -17,8 +17,13 @@ import pool from '../db.js'
 import { requireAuth } from '../middleware/auth.js'
 import { loginRateLimiter, authActionRateLimiter, resetLoginRateLimit } from '../middleware/rateLimit.js'
 import { writeAudit } from '../lib/audit.js'
-import { getSupabaseAdmin, getSupabaseUserFromAccessToken, isSupabaseAdminConfigured } from '../lib/supabase-admin.js'
-import { createSession, revokeAllUserSessions, revokeSessionByToken } from '../lib/sessions.js'
+import {
+    createSupabaseAuthClient,
+    getSupabaseAdmin,
+    getSupabaseUserFromAccessToken,
+    isSupabaseAdminConfigured,
+} from '../lib/supabase-admin.js'
+import { revokeAllUserSessions, revokeSessionByToken } from '../lib/sessions.js'
 import {
     asTrimmedString,
     validateEmail,
@@ -47,7 +52,7 @@ function isUsablePasswordHash(hash) {
 
 async function findUserByIdentifier(identifier) {
     const [rows] = await pool.query(
-        `SELECT id, username, email, password_hash, role, total_points, solved_count, is_active
+        `SELECT id, auth_user_id, username, email, password_hash, role, total_points, solved_count, is_active
          FROM users
          WHERE lower(username) = lower(?) OR lower(email) = lower(?)
          LIMIT 1`,
@@ -58,7 +63,7 @@ async function findUserByIdentifier(identifier) {
 
 async function findUserByEmail(email) {
     const [rows] = await pool.query(
-        `SELECT id, username, email, password_hash, role, total_points, solved_count, is_active
+        `SELECT id, auth_user_id, username, email, password_hash, role, total_points, solved_count, is_active
          FROM users WHERE lower(email) = lower(?) LIMIT 1`,
         [email]
     )
@@ -131,6 +136,10 @@ router.post('/login', loginRateLimiter, async (req, res) => {
         return res.status(401).json({ error: 'Invalid username or password.' })
     }
 
+    if (!isSupabaseAdminConfigured()) {
+        return res.status(503).json({ error: 'Authentication service is not configured.' })
+    }
+
     try {
         const user = await findUserByIdentifier(idResult.value)
         if (!user) return res.status(401).json({ error: 'Invalid username or password.' })
@@ -138,31 +147,79 @@ router.post('/login', loginRateLimiter, async (req, res) => {
             return res.status(401).json({ error: 'Account is not active. Verify your email to continue.' })
         }
 
-        let passwordMatch = false
-        if (isUsablePasswordHash(user.password_hash)) {
-            passwordMatch = await bcrypt.compare(pwResult.value, user.password_hash)
-        }
+        const authClient = createSupabaseAuthClient()
+        let signInResult = await authClient.auth.signInWithPassword({
+            email: user.email,
+            password: pwResult.value,
+        })
 
-        // Bridge: if the local hash is unusable (e.g. OAuth-created row) or missing sync,
-        // verify via Supabase Auth and persist a local bcrypt hash for future logins.
-        if (!passwordMatch && isSupabaseAdminConfigured()) {
-            const admin = getSupabaseAdmin()
-            const { error } = await admin.auth.signInWithPassword({
-                email: user.email,
-                password: pwResult.value,
-            })
-            if (!error) {
-                passwordMatch = true
-                const hash = await bcrypt.hash(pwResult.value, 12)
-                await pool.query('UPDATE users SET password_hash = ? WHERE id = ?', [hash, user.id])
+        // Self-healing fallback: if an existing local bcrypt account (e.g. seeded user)
+        // hasn't been provisioned or password-synced in Supabase Auth yet, verify local
+        // bcrypt once, provision/update auth.users via Admin API, and obtain a Supabase JWT.
+        if ((signInResult.error || !signInResult.data?.session) && isUsablePasswordHash(user.password_hash)) {
+            const localMatch = await bcrypt.compare(pwResult.value, user.password_hash)
+            if (localMatch) {
+                const admin = getSupabaseAdmin()
+                let targetAuthId = user.auth_user_id || null
+
+                if (targetAuthId) {
+                    await admin.auth.admin.updateUserById(targetAuthId, {
+                        password: pwResult.value,
+                        email_confirm: true,
+                    })
+                } else {
+                    const { data: created, error: createErr } = await admin.auth.admin.createUser({
+                        email: user.email,
+                        password: pwResult.value,
+                        email_confirm: true,
+                        user_metadata: { username: user.username },
+                    })
+                    if (!createErr && created?.user?.id) {
+                        targetAuthId = created.user.id
+                    } else {
+                        const [[linked]] = await pool.query(
+                            'SELECT id FROM auth.users WHERE lower(email) = lower(?) LIMIT 1',
+                            [user.email]
+                        ).catch(() => [[]])
+                        if (linked?.id) {
+                            targetAuthId = linked.id
+                            await admin.auth.admin.updateUserById(targetAuthId, {
+                                password: pwResult.value,
+                                email_confirm: true,
+                            })
+                        }
+                    }
+                }
+
+                if (targetAuthId) {
+                    await pool.query('UPDATE users SET auth_user_id = ? WHERE id = ?', [targetAuthId, user.id])
+                }
+
+                const retryClient = createSupabaseAuthClient()
+                signInResult = await retryClient.auth.signInWithPassword({
+                    email: user.email,
+                    password: pwResult.value,
+                })
             }
         }
 
-        if (!passwordMatch) return res.status(401).json({ error: 'Invalid username or password.' })
+        const sbSession = signInResult.data?.session
+        const sbUser = signInResult.data?.user
+        if (signInResult.error || !sbSession?.access_token) {
+            return res.status(401).json({ error: 'Invalid username or password.' })
+        }
+
+        if (!isUsablePasswordHash(user.password_hash)) {
+            const hash = await bcrypt.hash(pwResult.value, 12)
+            await pool.query('UPDATE users SET password_hash = ? WHERE id = ?', [hash, user.id])
+        }
 
         resetLoginRateLimit(req)
 
-        await pool.query('UPDATE users SET last_seen_at = NOW() WHERE id = ?', [user.id])
+        await pool.query(
+            'UPDATE users SET last_seen_at = NOW(), auth_user_id = COALESCE(auth_user_id, ?) WHERE id = ?',
+            [sbUser?.id || null, user.id]
+        )
         await upsertPresenceLogin(user.id)
 
         if (user.role === 'admin') {
@@ -175,8 +232,12 @@ router.post('/login', loginRateLimiter, async (req, res) => {
             })
         }
 
-        const session = await createSession({ userId: user.id, req })
-        return res.json({ token: session.token, user: publicUserPayload(user) })
+        return res.json({
+            token: sbSession.access_token,
+            refreshToken: sbSession.refresh_token || null,
+            expiresAt: sbSession.expires_at || null,
+            user: publicUserPayload(user),
+        })
     } catch (err) {
         return serverError(res, err, '[auth/login]')
     }
@@ -243,6 +304,7 @@ router.post('/sync', authActionRateLimiter, async (req, res) => {
 
     try {
         const email = String(sbUser.email).toLowerCase()
+        const authUserId = sbUser.id || null
         const provider = sbUser.app_metadata?.provider || 'email'
         const metaUsername = asTrimmedString(sbUser.user_metadata?.username, 32)
         const metaName = asTrimmedString(sbUser.user_metadata?.full_name || sbUser.user_metadata?.name, 80)
@@ -256,27 +318,31 @@ router.post('/sync', authActionRateLimiter, async (req, res) => {
                 ? await bcrypt.hash(password.slice(0, 128), 12)
                 : `!${provider}-oauth`
             const [inserted] = await pool.query(
-                `INSERT INTO users (username, email, password_hash, role, is_active)
-                 VALUES (?, ?, ?, 'user', TRUE)
+                `INSERT INTO users (username, email, password_hash, role, is_active, auth_user_id)
+                 VALUES (?, ?, ?, 'user', TRUE, ?)
                  RETURNING id, username, email, password_hash, role, total_points, solved_count, is_active`,
-                [username, email, hash]
+                [username, email, hash, authUserId]
             )
             user = inserted[0]
         } else {
-            // Activate after email verification and, if provided, set a usable local password hash.
+            // Activate after email verification, link auth_user_id, and set a usable local password hash if provided.
             if (!user.is_active || (password && !isUsablePasswordHash(user.password_hash))) {
                 const nextHash = password ? await bcrypt.hash(password.slice(0, 128), 12) : user.password_hash
-                await pool.query('UPDATE users SET is_active = TRUE, password_hash = ? WHERE id = ?', [nextHash, user.id])
+                await pool.query(
+                    'UPDATE users SET is_active = TRUE, password_hash = ?, auth_user_id = COALESCE(auth_user_id, ?) WHERE id = ?',
+                    [nextHash, authUserId, user.id]
+                )
                 user.is_active = true
                 user.password_hash = nextHash
+            } else if (authUserId) {
+                await pool.query('UPDATE users SET auth_user_id = COALESCE(auth_user_id, ?) WHERE id = ?', [authUserId, user.id])
             }
         }
 
         await pool.query('UPDATE users SET last_seen_at = NOW() WHERE id = ?', [user.id])
         await upsertPresenceLogin(user.id)
 
-        const session = await createSession({ userId: user.id, req })
-        return res.json({ token: session.token, user: publicUserPayload(user) })
+        return res.json({ token: accessToken, user: publicUserPayload(user) })
     } catch (err) {
         if (err?.code === '23505') return res.status(409).json({ error: 'Could not create account. Try a different username.' })
         return serverError(res, err, '[auth/sync]')
@@ -295,10 +361,11 @@ router.post('/reset-password', authActionRateLimiter, async (req, res) => {
 
     try {
         const email = String(sbUser.email).toLowerCase()
+        const authUserId = sbUser.id || null
         const hash = await bcrypt.hash(passwordResult.value, 12)
         const [updated] = await pool.query(
-            'UPDATE users SET password_hash = ?, is_active = TRUE WHERE lower(email) = lower(?) RETURNING id',
-            [hash, email]
+            'UPDATE users SET password_hash = ?, is_active = TRUE, auth_user_id = COALESCE(auth_user_id, ?) WHERE lower(email) = lower(?) RETURNING id',
+            [hash, authUserId, email]
         )
 
         let userId = updated[0]?.id
@@ -306,16 +373,16 @@ router.post('/reset-password', authActionRateLimiter, async (req, res) => {
             // User authenticated via Supabase but has no local row (edge case).
             const username = await uniqueUsername(email.split('@')[0])
             const [inserted] = await pool.query(
-                `INSERT INTO users (username, email, password_hash, role, is_active)
-                 VALUES (?, ?, ?, 'user', TRUE)
+                `INSERT INTO users (username, email, password_hash, role, is_active, auth_user_id)
+                 VALUES (?, ?, ?, 'user', TRUE, ?)
                  RETURNING id`,
-                [username, email, hash]
+                [username, email, hash, authUserId]
             )
             userId = inserted[0]?.id
         }
 
         if (userId) {
-            await revokeAllUserSessions(userId)
+            await revokeAllUserSessions(userId, accessToken)
         }
 
         return res.json({ ok: true, message: 'Password updated. You can sign in now.' })

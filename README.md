@@ -1,6 +1,15 @@
 # DecryptMe
 
-A CTF platform built with **Next.js 16** (App Router), **React 19**, **Tailwind CSS v4**, and **PostgreSQL via Supabase**.
+A multi-role Capture-the-Flag (CTF) cybersecurity training platform built with **Next.js 16** (App Router), **React 19**, **Tailwind CSS v4**, and **PostgreSQL via Supabase** (Auth, Storage, and Row Level Security).
+
+- **Live Production URL:** `https://decrypt-me-inky.vercel.app` *(replace with your live Vercel URL)*
+
+## Tech Stack
+
+- **Frontend:** Next.js 16 (App Router), React 19, Tailwind CSS v4
+- **Backend API:** Express 5 mounted via Next.js Route Handlers (`app/api/[...path]/route.js`), Node.js `pg` connection pool
+- **Database & Auth:** Supabase PostgreSQL 15+ (13 tables, 2 M:N junction tables, 3 SQL views, PL/pgSQL triggers & stored functions, 52 RLS policies), Supabase Auth JWTs (email/username sign-in, Google OAuth, email verification, password recovery), and private Supabase Storage signed URLs
+- **Deployment:** Vercel + GitHub CI/CD
 
 ## Requirements
 
@@ -56,7 +65,7 @@ A CTF platform built with **Next.js 16** (App Router), **React 19**, **Tailwind 
 
 ## Authentication
 
-The app keeps the SPA auth model: log in through `POST /api/auth/login`, store the returned session token in `localStorage` as `auth_token`, and send it as an `Authorization: Bearer <token>` header. The server stores only a SHA-256 hash in `public.user_sessions`, validates it on protected requests, and revokes it on logout. The authenticated layout (`src/components/AppShell.jsx`) redirects to `/login` when no token is present. Google sign-in, email verification, and password reset use the Supabase browser client configured by `NEXT_PUBLIC_SUPABASE_*`.
+Authentication uses **Supabase Auth JWTs** end-to-end. Logging in through `POST /api/auth/login` (with username or email + password) or via Google OAuth / email confirmation (`/auth/callback` → `POST /api/auth/sync`) obtains a signed Supabase JWT access token + refresh token. The browser stores the JWT in `localStorage` (`auth_token`), sends `Authorization: Bearer <jwt>` on API requests, and automatically refreshes tokens via the Supabase browser client (`NEXT_PUBLIC_SUPABASE_*`). Protected Express routes verify the JWT against Supabase Auth (`supabase.auth.getUser(token)`), resolve the linked `public.users` row (`auth_user_id = auth.uid()`) for multi-role RBAC (`admin` vs `user`), and sign out the token on logout.
 
 ## Deploying to Vercel
 
@@ -71,14 +80,13 @@ The app keeps the SPA auth model: log in through `POST /api/auth/login`, store t
    | Variable | Scope | Notes |
    | --- | --- | --- |
    | `DATABASE_URL` (or `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`) | Server | Use the Supabase **transaction pooler** connection string for serverless. |
-   | `JWT_SECRET` | Server | Long random value; changes to it invalidate existing sessions. |
    | `SUPABASE_URL` | Server | Project URL. |
    | `SUPABASE_SECRET_KEY` (or `SUPABASE_SERVICE_ROLE_KEY`) | Server | Secret key, never prefixed with `NEXT_PUBLIC_`. |
    | `SUPABASE_BUCKET` | Server | Defaults to `Files`. |
    | `NEXT_PUBLIC_SUPABASE_URL` | Browser | Also set at build time (Vercel applies variables to builds). |
    | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Browser | Publishable/anon key; safe to expose. |
 
-   Optional: `JWT_EXPIRES_IN`, `DB_SSL`, `DB_POOL_MAX`, `SUPABASE_SIGNED_URL_TTL`, `AUTH_RATE_WINDOW_MS`, `AUTH_RATE_MAX`, `FLAG_RATE_MAX` (default `5`), `FLAG_RATE_WINDOW_MS` (default `60000`).
+   Optional: `DB_SSL`, `DB_POOL_MAX`, `SUPABASE_SIGNED_URL_TTL`, `AUTH_RATE_WINDOW_MS`, `AUTH_RATE_MAX`, `FLAG_RATE_MAX` (default `5`), `FLAG_RATE_WINDOW_MS` (default `60000`).
 
 4. In Supabase, allow your production domain and callback URLs:
    - Site URL: `https://<your-domain>`
@@ -88,9 +96,36 @@ The app keeps the SPA auth model: log in through `POST /api/auth/login`, store t
 
 `NEXT_PUBLIC_*` values are inlined at build time, so set them before building/deploying and redeploy after changing them. Non-public secrets are read at runtime by the Node.js route handlers.
 
-## Database notes
+## Database Schema & ERD Summary
 
-The runtime uses **PostgreSQL** (`pg` in `server/db.js`) with Supabase Auth and Storage. `database/schema.sql`, `database/admin_features.sql`, and `database/seed.sql` are legacy **MySQL** scripts from before the migration; they are not compatible with PostgreSQL and are not run by the app. Do not execute them against a Supabase database. `database/supabase_bio.sql` is PostgreSQL and applies profile bio rules. `database/reports.sql` adds the `reports` table used by the “Report a problem” feature — run it in the Supabase SQL editor. `database/user_sessions.sql` adds the `user_sessions` table used for database-backed login session tokens — run it in the Supabase SQL editor before using the new session auth. The seeded legacy images are available under `public/assets/`.
+The complete PostgreSQL DDL, triggers, views, and Row Level Security policies live in [`supabase/schema.sql`](supabase/schema.sql) (standalone RLS migration in [`supabase/rls_policies.sql`](supabase/rls_policies.sql), and dbdiagram.io Crow's Foot source in [`supabase/schema.dbml`](supabase/schema.dbml)).
+
+- **13 Normalized Tables:** `users`, `categories`, `challenges`, `challenge_steps`, `solves`, `flag_attempts`, `achievements`, `user_achievements`, `point_transactions`, `announcements`, `reports`, `user_presence`, `audit_logs`
+- **2 Many-to-Many (M:N) Junction Tables:**
+  - `solves` (`users` $\leftrightarrow$ `challenges`, unique per `(user_id, challenge_id)`)
+  - `user_achievements` (`users` $\leftrightarrow$ `achievements`, composite PK `(user_id, achievement_id)`)
+- **SQL Views & Functions:** `v_leaderboard`, `v_recent_activity`, `v_user_profile_stats`, `award_challenge_points()`, `sync_user_bio_on_role()`, `set_updated_at()`, `link_auth_user_to_public_user()`
+- **Row Level Security (RLS):** Enabled across all 13 tables with 52 explicit `SELECT`, `INSERT`, `UPDATE`, and `DELETE` policies enforcing owner (`auth.uid()` $\rightarrow$ `current_app_user_id()`) and `is_admin()` access.
+
+```mermaid
+erDiagram
+    users ||--o{ solves : "solves (M:N)"
+    challenges ||--o{ solves : "solved_by (M:N)"
+    users ||--o{ user_achievements : "unlocks (M:N)"
+    achievements ||--o{ user_achievements : "awarded_to (M:N)"
+    categories ||--o{ challenges : "classifies"
+    challenges ||--o{ challenge_steps : "contains"
+    users ||--o{ flag_attempts : "submits"
+    challenges ||--o{ flag_attempts : "receives"
+    users ||--o{ point_transactions : "earns"
+    solves |o--o| point_transactions : "records"
+    users ||--o{ announcements : "authors"
+    users ||--o{ reports : "submits_or_resolves"
+    users ||--o| user_presence : "heartbeat (1:1)"
+    users ||--o{ audit_logs : "performs"
+```
+
+*(Note: `database/reports.sql` is an incremental PostgreSQL migration already consolidated into `supabase/schema.sql`. The seeded legacy challenge images are available under `public/assets/`.)*
 
 ## Limitations to be aware of
 
