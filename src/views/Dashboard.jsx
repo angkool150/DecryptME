@@ -46,10 +46,12 @@ function Dashboard() {
         username: storedUser?.username || data?.user?.username || 'operator',
         total_points: data?.user?.total_points ?? 0,
         solved_count: data?.user?.solved_count ?? 0,
-        rank: data?.user?.rank ?? 1,
+        rank: data?.user?.rank ?? '-',
         nextRankPosition: data?.user?.nextRankPosition,
         nextRankPoints: data?.user?.nextRankPoints,
     }
+
+    const rankLabel = Number.isFinite(Number(user.rank)) ? `#${user.rank}` : 'Unranked'
 
     const stats = isAdminAccount
         ? [
@@ -59,7 +61,7 @@ function Dashboard() {
             { label: 'Status', value: 'Active', detail: 'Administrator verified', icon: FlameIcon },
         ]
         : [
-            { label: 'Current rank', value: `#${user.rank}`, detail: 'Global standings', icon: TrophyIcon },
+            { label: 'Current rank', value: rankLabel, detail: 'Global standings', icon: TrophyIcon },
             { label: 'Total points', value: formatNumber(user.total_points), detail: 'Accumulated score', icon: SparkIcon },
             { label: 'Challenges solved', value: String(user.solved_count), detail: 'Verified captures', icon: CheckIcon },
             { label: 'Status', value: 'Active', detail: 'Operator verified', icon: FlameIcon },
@@ -331,7 +333,7 @@ function LeaderboardSection({ leaderboard, user }) {
                 <div className="rounded-xl border border-neon/20 bg-neon/[0.05] px-2.5 py-2.5">
                     <div className="flex items-center gap-3">
                         <span className="w-4 text-center font-mono text-[10px] text-neon">
-                            {user.rank}
+                            {Number.isFinite(Number(user.rank)) ? user.rank : '—'}
                         </span>
                         <span className="grid size-7 shrink-0 place-items-center overflow-hidden rounded-full border border-neon/25 bg-neon/[0.08] font-mono text-[9px] text-neon">
                             {user.avatar_url ? (

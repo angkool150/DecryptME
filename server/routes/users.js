@@ -315,7 +315,7 @@ router.get('/dashboard', requireAuth, async (req, res) => {
                 avatar_url: signedUserAvatar,
                 total_points: user?.total_points || 0,
                 solved_count: user?.solved_count || 0,
-                rank: user?.rank_position || 1,
+                rank: user?.rank_position ?? '-',
                 nextRankPosition,
                 nextRankPoints,
                 account: isAdmin ? 'admin' : 'user',
