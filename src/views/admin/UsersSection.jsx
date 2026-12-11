@@ -6,6 +6,7 @@ import { useDebouncedEffect, useReloadToken } from '../../lib/hooks.js'
 import { cx, formatDateTime, formatRelative } from './helpers.js'
 import {
     Badge,
+    ConfirmDialog,
     EmptyState,
     ErrorBanner,
     MiniStat,
@@ -25,6 +26,7 @@ function UsersSection({ onDataChanged }) {
     const [error, setError] = useState('')
     const [notice, setNotice] = useState('')
     const [busyId, setBusyId] = useState(null)
+    const [pendingDeactivate, setPendingDeactivate] = useState(null)
     const [reloadToken, refresh] = useReloadToken()
 
     useDebouncedEffect(
@@ -49,7 +51,7 @@ function UsersSection({ onDataChanged }) {
     )
 
     async function updateUser(user, patch) {
-        if (busyId) return
+        if (busyId) return false
         setBusyId(user.id)
         setError('')
         setNotice('')
@@ -58,8 +60,10 @@ function UsersSection({ onDataChanged }) {
             setNotice(`Updated ${user.username}.`)
             refresh()
             onDataChanged?.()
+            return true
         } catch (err) {
             setError(err.message)
+            return false
         } finally {
             setBusyId(null)
         }
@@ -67,8 +71,18 @@ function UsersSection({ onDataChanged }) {
 
     function toggleActive(user) {
         const nextActive = !user.is_active
-        if (!nextActive && !window.confirm(`Deactivate ${user.username}? They will not be able to sign in.`)) return
-        updateUser(user, { is_active: nextActive })
+        if (!nextActive) {
+            setPendingDeactivate(user)
+            return
+        }
+        void updateUser(user, { is_active: true })
+    }
+
+    async function confirmDeactivate() {
+        const user = pendingDeactivate
+        if (!user) return
+        const ok = await updateUser(user, { is_active: false })
+        if (ok) setPendingDeactivate(null)
     }
 
     const onlineCount = users.filter((user) => user.is_online).length
@@ -178,6 +192,20 @@ function UsersSection({ onDataChanged }) {
                     </p>
                 </div>
             </Panel>
+
+            <ConfirmDialog
+                open={Boolean(pendingDeactivate)}
+                onClose={() => {
+                    if (busyId !== pendingDeactivate?.id) setPendingDeactivate(null)
+                }}
+                onConfirm={confirmDeactivate}
+                title="Deactivate account?"
+                message="This user will be signed out of access and will not be able to sign in until reactivated. Their solve history and points are preserved."
+                detail={pendingDeactivate ? `@${pendingDeactivate.username}` : ''}
+                confirmLabel="Deactivate account"
+                busy={Boolean(pendingDeactivate && busyId === pendingDeactivate.id)}
+                tone="danger"
+            />
         </div>
     )
 }

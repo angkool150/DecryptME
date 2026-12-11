@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { forwardRef, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { cx } from './helpers.js'
 
@@ -130,7 +130,7 @@ export function Modal({ open, onClose, title, description, children, width = 'ma
 
     return createPortal(
         <div
-            className="fixed inset-0 z-[110] flex items-start justify-center overflow-y-auto bg-black/75 p-4 backdrop-blur-sm sm:items-center"
+            className="animate-modal-overlay motion-reduce:animate-none fixed inset-0 z-[110] flex items-start justify-center overflow-y-auto bg-black/75 p-4 backdrop-blur-sm sm:items-center"
             onMouseDown={(event) => {
                 backdropPointerDownRef.current = event.target === event.currentTarget
             }}
@@ -143,7 +143,7 @@ export function Modal({ open, onClose, title, description, children, width = 'ma
                 role="dialog"
                 aria-modal="true"
                 aria-label={title}
-                className={cx('relative my-6 w-full overflow-hidden rounded-2xl border border-neon/20 bg-[#080e0b] shadow-2xl', width)}
+                className={cx('animate-modal-panel motion-reduce:animate-none relative my-6 w-full overflow-hidden rounded-2xl border border-neon/20 bg-[#080e0b] shadow-2xl', width)}
                 onClick={(event) => {
                     backdropPointerDownRef.current = false
                     event.stopPropagation()
@@ -164,6 +164,116 @@ export function Modal({ open, onClose, title, description, children, width = 'ma
                     </button>
                 </div>
                 <div className="max-h-[calc(100vh-10rem)] overflow-y-auto p-5">{children}</div>
+            </div>
+        </div>,
+        document.body
+    )
+}
+
+export function ConfirmDialog({
+    open,
+    onClose,
+    onConfirm,
+    title = 'Confirm action',
+    message,
+    detail,
+    confirmLabel = 'Delete',
+    cancelLabel = 'Cancel',
+    busy = false,
+    tone = 'danger',
+}) {
+    const backdropPointerDownRef = useRef(false)
+    const cancelRef = useRef(null)
+
+    useEffect(() => {
+        if (!open) return undefined
+
+        function handleKeyDown(event) {
+            if (event.key === 'Escape' && !busy) onClose()
+        }
+
+        const previousOverflow = document.body.style.overflow
+        document.body.style.overflow = 'hidden'
+        cancelRef.current?.focus()
+        window.addEventListener('keydown', handleKeyDown)
+
+        return () => {
+            document.body.style.overflow = previousOverflow
+            window.removeEventListener('keydown', handleKeyDown)
+        }
+    }, [open, onClose, busy])
+
+    if (!open) return null
+
+    const isDanger = tone === 'danger'
+
+    return createPortal(
+        <div
+            className="animate-modal-overlay motion-reduce:animate-none fixed inset-0 z-[120] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+            onMouseDown={(event) => {
+                backdropPointerDownRef.current = event.target === event.currentTarget
+            }}
+            onClick={(event) => {
+                if (event.target === event.currentTarget && backdropPointerDownRef.current && !busy) onClose()
+                backdropPointerDownRef.current = false
+            }}
+        >
+            <div
+                role="dialog"
+                aria-modal="true"
+                aria-label={title}
+                className="animate-modal-panel motion-reduce:animate-none relative w-full max-w-md overflow-hidden rounded-2xl border border-white/[0.08] bg-[#080e0b] shadow-2xl"
+                onClick={(event) => {
+                    backdropPointerDownRef.current = false
+                    event.stopPropagation()
+                }}
+            >
+                <div className={cx('h-px w-full', isDanger ? 'bg-gradient-to-r from-red-400/70 via-red-400/20 to-transparent' : 'bg-gradient-to-r from-amber-400/70 via-amber-400/20 to-transparent')} />
+                <div className="p-5 sm:p-6">
+                    <div className="flex items-start gap-4">
+                        <div className={cx(
+                            'grid size-10 shrink-0 place-items-center rounded-xl border',
+                            isDanger ? 'border-red-400/20 bg-red-400/[0.08] text-red-300' : 'border-amber-400/20 bg-amber-400/[0.08] text-amber-300'
+                        )}>
+                            <svg viewBox="0 0 24 24" fill="none" className="size-5" aria-hidden="true">
+                                <path d="M12 8v5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                                <path d="M12 16h.01" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+                                <path d="M10.3 4.5h3.4l7 12.1a1 1 0 0 1-.87 1.5H4.17a1 1 0 0 1-.87-1.5l7-12.1Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+                            </svg>
+                        </div>
+                        <div className="min-w-0 flex-1">
+                            <p className={cx('font-mono text-[9px] uppercase tracking-[0.16em]', isDanger ? 'text-red-300/80' : 'text-amber-300/80')}>
+                                {isDanger ? 'Destructive action' : 'Confirmation required'}
+                            </p>
+                            <h2 className="mt-2 text-[17px] font-semibold tracking-[-0.01em] text-white">{title}</h2>
+                            {message ? <p className="mt-2 text-[12px] leading-relaxed text-white/68">{message}</p> : null}
+                            {detail ? (
+                                <div className="mt-3 rounded-lg border border-white/[0.07] bg-white/[0.02] px-3 py-2">
+                                    <p className="break-words font-mono text-[10px] leading-relaxed text-muted">{detail}</p>
+                                </div>
+                            ) : null}
+                        </div>
+                    </div>
+
+                    <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                        <SecondaryButton ref={cancelRef} type="button" onClick={onClose} disabled={busy}>
+                            {cancelLabel}
+                        </SecondaryButton>
+                        <button
+                            type="button"
+                            onClick={onConfirm}
+                            disabled={busy}
+                            className={cx(
+                                'inline-flex h-9 items-center justify-center gap-2 rounded-lg px-3.5 text-[11.5px] font-semibold transition disabled:cursor-wait disabled:opacity-50',
+                                isDanger
+                                    ? 'border border-red-400/25 bg-red-400/[0.12] text-red-200 hover:border-red-400/40 hover:bg-red-400/[0.18]'
+                                    : 'border border-amber-400/25 bg-amber-400/[0.12] text-amber-200 hover:border-amber-400/40 hover:bg-amber-400/[0.18]'
+                            )}
+                        >
+                            {busy ? 'Working...' : confirmLabel}
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>,
         document.body
@@ -248,10 +358,11 @@ export function PrimaryButton({ children, className = '', ...props }) {
     )
 }
 
-export function SecondaryButton({ children, className = '', ...props }) {
+export const SecondaryButton = forwardRef(function SecondaryButton({ children, className = '', ...props }, ref) {
     return (
         <button
             {...props}
+            ref={ref}
             className={cx(
                 'inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/[0.025] px-3.5 text-[11.5px] font-medium text-white/80 transition hover:border-white/20 hover:bg-white/[0.05] hover:text-white disabled:cursor-wait disabled:opacity-50',
                 className
@@ -260,7 +371,7 @@ export function SecondaryButton({ children, className = '', ...props }) {
             {children}
         </button>
     )
-}
+})
 
 export function DangerButton({ children, className = '', ...props }) {
     return (

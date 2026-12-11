@@ -5,6 +5,7 @@ import { apiRequest } from '../../lib/api.js'
 import { cx, formatDateTime } from './helpers.js'
 import {
     Badge,
+    ConfirmDialog,
     DangerButton,
     EmptyState,
     ErrorBanner,
@@ -50,6 +51,7 @@ function ReportsSection({ onDataChanged }) {
     const [form, setForm] = useState(EMPTY_FORM)
     const [saving, setSaving] = useState(false)
     const [modalError, setModalError] = useState('')
+    const [pendingDelete, setPendingDelete] = useState(null)
 
     const fetchReportsData = useCallback(async () => {
         const query = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : ''
@@ -131,12 +133,14 @@ function ReportsSection({ onDataChanged }) {
         }
     }
 
-    async function remove(report) {
-        if (!window.confirm(`Delete report #${report.id}?`)) return
+    async function confirmRemove() {
+        const report = pendingDelete
+        if (!report) return
         setBusyId(report.id)
         try {
             await apiRequest(`/api/admin/reports/${report.id}`, { method: 'DELETE' })
             setNotice(`Report #${report.id} deleted.`)
+            setPendingDelete(null)
             await refresh()
             onDataChanged?.()
         } catch (err) {
@@ -209,7 +213,7 @@ function ReportsSection({ onDataChanged }) {
                                     <div className="flex flex-wrap justify-end gap-1.5">
                                         <RowButton onClick={() => openEdit(report)}>Triage</RowButton>
                                         <DangerButton
-                                            onClick={() => remove(report)}
+                                            onClick={() => setPendingDelete(report)}
                                             disabled={busyId === report.id}
                                             className="h-auto rounded-md px-2 py-1 text-[9.5px]"
                                         >
@@ -292,6 +296,20 @@ function ReportsSection({ onDataChanged }) {
                     </div>
                 </form>
             </Modal>
+
+            <ConfirmDialog
+                open={Boolean(pendingDelete)}
+                onClose={() => {
+                    if (busyId !== pendingDelete?.id) setPendingDelete(null)
+                }}
+                onConfirm={confirmRemove}
+                title="Delete report?"
+                message="This will permanently remove the report and its admin notes."
+                detail={pendingDelete ? `#${pendingDelete.id} — ${pendingDelete.subject || 'Untitled report'}` : ''}
+                confirmLabel="Delete report"
+                busy={Boolean(pendingDelete && busyId === pendingDelete.id)}
+                tone="danger"
+            />
         </div>
     )
 }

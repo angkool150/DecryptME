@@ -5,6 +5,7 @@ import { apiRequest } from '../../lib/api.js'
 import { cx, formatDateTime } from './helpers.js'
 import {
     Badge,
+    ConfirmDialog,
     DangerButton,
     EmptyState,
     ErrorBanner,
@@ -34,6 +35,7 @@ function AnnouncementsSection({ onDataChanged }) {
     const [form, setForm] = useState(EMPTY_FORM)
     const [saving, setSaving] = useState(false)
     const [modalError, setModalError] = useState('')
+    const [pendingDelete, setPendingDelete] = useState(null)
 
     const refresh = useCallback(async () => {
         setLoading(true)
@@ -129,12 +131,14 @@ function AnnouncementsSection({ onDataChanged }) {
         }
     }
 
-    async function remove(announcement) {
-        if (!window.confirm(`Delete “${announcement.title}”?`)) return
+    async function confirmRemove() {
+        const announcement = pendingDelete
+        if (!announcement) return
         setBusyId(announcement.id)
         try {
             await apiRequest(`/api/admin/announcements/${announcement.id}`, { method: 'DELETE' })
             setNotice('Announcement deleted.')
+            setPendingDelete(null)
             await refresh()
             onDataChanged?.()
         } catch (err) {
@@ -198,7 +202,7 @@ function AnnouncementsSection({ onDataChanged }) {
                                             {announcement.is_published ? 'Unpublish' : 'Publish'}
                                         </button>
                                         <DangerButton
-                                            onClick={() => remove(announcement)}
+                                            onClick={() => setPendingDelete(announcement)}
                                             disabled={busyId === announcement.id}
                                             className="h-auto rounded-md px-2 py-1 text-[9.5px]"
                                         >
@@ -268,6 +272,20 @@ function AnnouncementsSection({ onDataChanged }) {
                     </div>
                 </form>
             </Modal>
+
+            <ConfirmDialog
+                open={Boolean(pendingDelete)}
+                onClose={() => {
+                    if (busyId !== pendingDelete?.id) setPendingDelete(null)
+                }}
+                onConfirm={confirmRemove}
+                title="Delete announcement?"
+                message="This will permanently remove the announcement from the admin list."
+                detail={pendingDelete ? `"${pendingDelete.title}"` : ''}
+                confirmLabel="Delete announcement"
+                busy={Boolean(pendingDelete && busyId === pendingDelete.id)}
+                tone="danger"
+            />
         </div>
     )
 }

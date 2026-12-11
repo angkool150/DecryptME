@@ -447,7 +447,7 @@ function ChallengeModal({ challenge, onClose, onSolved }) {
 
     return createPortal(
         <div
-            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+            className="animate-modal-overlay motion-reduce:animate-none fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
             onMouseDown={(event) => {
                 backdropPointerDownRef.current = event.target === event.currentTarget
             }}
@@ -463,7 +463,7 @@ function ChallengeModal({ challenge, onClose, onSolved }) {
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="challenge-modal-title"
-                className="relative flex max-h-[90vh] max-h-[90dvh] w-full max-w-[1100px] flex-col overflow-hidden rounded-xl border border-neon/30 bg-[#0b0f0c] shadow-2xl"
+                className="animate-modal-panel motion-reduce:animate-none relative flex max-h-[90vh] max-h-[90dvh] w-full max-w-[1100px] flex-col overflow-hidden rounded-xl border border-neon/30 bg-[#0b0f0c] shadow-2xl"
                 onClick={(event) => {
                     backdropPointerDownRef.current = false
                     event.stopPropagation()

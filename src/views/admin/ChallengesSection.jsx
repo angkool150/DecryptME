@@ -5,6 +5,7 @@ import { apiRequest, getToken, readJson } from '../../lib/api.js'
 import { cx, formatDateTime } from './helpers.js'
 import {
     Badge,
+    ConfirmDialog,
     EmptyState,
     ErrorBanner,
     Field,
@@ -105,6 +106,9 @@ function ChallengesSection({ onDataChanged }) {
     const [editingStepId, setEditingStepId] = useState(null)
     const [stepBusy, setStepBusy] = useState(false)
     const [stepError, setStepError] = useState('')
+    const [pendingDeleteChallenge, setPendingDeleteChallenge] = useState(null)
+    const [pendingDeleteStep, setPendingDeleteStep] = useState(null)
+    const [deleteBusy, setDeleteBusy] = useState(false)
 
     const refresh = useCallback(async () => {
         setLoading(true)
@@ -355,16 +359,21 @@ function ChallengesSection({ onDataChanged }) {
         }
     }
 
-    async function deleteChallenge(challenge) {
-        if (!window.confirm(`Delete “${challenge.title}”? This will permanently remove the challenge, its files, steps, and submission history.`)) return
+    async function confirmDeleteChallenge() {
+        const challenge = pendingDeleteChallenge
+        if (!challenge) return
+        setDeleteBusy(true)
         try {
             await apiRequest(`/api/admin/challenges/${challenge.id}`, { method: 'DELETE' })
             setNotice('Challenge deleted.')
+            setPendingDeleteChallenge(null)
             if (selected?.id === challenge.id) setModalOpen(false)
             await refresh()
             onDataChanged?.()
         } catch (err) {
             setError(err.message)
+        } finally {
+            setDeleteBusy(false)
         }
     }
 
@@ -436,13 +445,15 @@ function ChallengesSection({ onDataChanged }) {
         }
     }
 
-    async function deleteStep(step) {
-        if (!window.confirm('Delete this step from the challenge?')) return
+    async function confirmDeleteStep() {
+        const step = pendingDeleteStep
+        if (!step || !selected) return
         setStepBusy(true)
         setStepError('')
         try {
             await apiRequest(`/api/admin/challenges/${selected.id}/steps/${step.id}`, { method: 'DELETE' })
             if (editingStepId === step.id) cancelStepEdit()
+            setPendingDeleteStep(null)
             await reloadSelected()
             await refresh()
             onDataChanged?.()
@@ -564,7 +575,7 @@ function ChallengesSection({ onDataChanged }) {
                                                 <RowButton onClick={() => togglePublication(challenge)}>
                                                     {challenge.is_active ? 'Unpublish' : 'Publish'}
                                                 </RowButton>
-                                                <button type="button" onClick={() => deleteChallenge(challenge)} className="rounded-md border border-red-400/15 px-2 py-1 text-[9.5px] text-red-300/80 hover:border-red-400/30">
+                                                <button type="button" onClick={() => setPendingDeleteChallenge(challenge)} className="rounded-md border border-red-400/15 px-2 py-1 text-[9.5px] text-red-300/80 hover:border-red-400/30">
                                                     Delete
                                                 </button>
                                             </div>
@@ -879,7 +890,7 @@ function ChallengesSection({ onDataChanged }) {
                                                 <button type="button" onClick={() => moveStep(step, -1)} disabled={index === 0 || stepBusy} className="rounded border border-white/10 px-1.5 py-0.5 text-[9px] text-muted disabled:opacity-30">↑</button>
                                                 <button type="button" onClick={() => moveStep(step, 1)} disabled={index === selected.steps.length - 1 || stepBusy} className="rounded border border-white/10 px-1.5 py-0.5 text-[9px] text-muted disabled:opacity-30">↓</button>
                                                 <button type="button" onClick={() => startEditStep(step)} className="rounded border border-white/10 px-2 py-0.5 text-[9px] text-white/70 hover:text-neon">Edit</button>
-                                                <button type="button" onClick={() => deleteStep(step)} className="rounded border border-red-400/15 px-2 py-0.5 text-[9px] text-red-300/80">Delete</button>
+                                                <button type="button" onClick={() => setPendingDeleteStep(step)} className="rounded border border-red-400/15 px-2 py-0.5 text-[9px] text-red-300/80">Delete</button>
                                             </div>
                                         </article>
                                     ))
@@ -943,6 +954,34 @@ function ChallengesSection({ onDataChanged }) {
                     </div>
                 )}
             </Modal>
+
+            <ConfirmDialog
+                open={Boolean(pendingDeleteChallenge)}
+                onClose={() => {
+                    if (!deleteBusy) setPendingDeleteChallenge(null)
+                }}
+                onConfirm={confirmDeleteChallenge}
+                title="Delete challenge?"
+                message="This will permanently remove the challenge, including its files, steps, and submission history."
+                detail={pendingDeleteChallenge ? `"${pendingDeleteChallenge.title}"` : ''}
+                confirmLabel="Delete challenge"
+                busy={deleteBusy}
+                tone="danger"
+            />
+
+            <ConfirmDialog
+                open={Boolean(pendingDeleteStep)}
+                onClose={() => {
+                    if (!stepBusy) setPendingDeleteStep(null)
+                }}
+                onConfirm={confirmDeleteStep}
+                title="Delete step?"
+                message="This will remove the step from this challenge. The remaining steps will keep their order."
+                detail={pendingDeleteStep ? (pendingDeleteStep.text || '').slice(0, 120) : ''}
+                confirmLabel="Delete step"
+                busy={stepBusy}
+                tone="danger"
+            />
         </div>
     )
 }
