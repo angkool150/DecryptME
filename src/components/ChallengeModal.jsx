@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { getToken } from '../lib/api.js'
+import { notifyPendingRewards, notifyProfileUpdated } from '../lib/rewards.js'
 
 const FOCUSABLE =
     'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -571,6 +572,10 @@ function ChallengeModal({ challenge, onClose, onSolved }) {
                                     setConfettiBurst((burst) => burst + 1)
                                     playWinSound()
                                     if (onSolved) onSolved(challenge.id)
+                                    notifyProfileUpdated()
+                                    if (Array.isArray(data.pending_rewards) && data.pending_rewards.length > 0) {
+                                        notifyPendingRewards(data.pending_rewards)
+                                    }
                                 } else {
                                     setFeedback({
                                         type: 'error',

@@ -69,7 +69,7 @@ function MiniBadgeFx({ effect, color, glow, soft }) {
 
 export function BadgeIcon({ code, name, size = 'sm', className = '', showLabel = false, fx = false }) {
     const meta = badgeMeta(code)
-    const image = meta?.image || `/badges/${String(code || '').toLowerCase()}.png`
+    const image = meta?.image || `/badges/${String(code || '').toLowerCase()}.webp`
     const label = name || meta?.label || code
     const px =
         size === 'xs'
@@ -109,7 +109,10 @@ export function BadgeIcon({ code, name, size = 'sm', className = '', showLabel =
             <img
                 src={image}
                 alt={label}
+                width={64}
+                height={64}
                 loading="lazy"
+                decoding="async"
                 draggable={false}
                 className={`relative z-[1] ${px} select-none object-contain transition duration-200 group-hover/badge:scale-110 ${fx ? '' : 'drop-shadow-[0_0_6px_rgba(0,0,0,0.45)]'}`}
             />

@@ -1,18 +1,21 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import dynamic from 'next/dynamic'
 import { apiRequest, clearSession, getStoredUser } from '../../lib/api.js'
 import { navigate } from '../../navigation.js'
 import { initials } from './helpers.js'
 import { Spinner, ErrorBanner } from './ui.jsx'
 import OverviewSection from './OverviewSection.jsx'
-import ChallengesSection from './ChallengesSection.jsx'
-import SubmissionsSection from './SubmissionsSection.jsx'
-import PresenceSection from './PresenceSection.jsx'
-import AnnouncementsSection from './AnnouncementsSection.jsx'
-import ReportsSection from './ReportsSection.jsx'
-import AuditLogsSection from './AuditLogsSection.jsx'
-import UsersSection from './UsersSection.jsx'
+
+const SectionFallback = () => <Spinner label="Loading section…" />
+const ChallengesSection = dynamic(() => import('./ChallengesSection.jsx'), { loading: SectionFallback })
+const SubmissionsSection = dynamic(() => import('./SubmissionsSection.jsx'), { loading: SectionFallback })
+const PresenceSection = dynamic(() => import('./PresenceSection.jsx'), { loading: SectionFallback })
+const AnnouncementsSection = dynamic(() => import('./AnnouncementsSection.jsx'), { loading: SectionFallback })
+const ReportsSection = dynamic(() => import('./ReportsSection.jsx'), { loading: SectionFallback })
+const AuditLogsSection = dynamic(() => import('./AuditLogsSection.jsx'), { loading: SectionFallback })
+const UsersSection = dynamic(() => import('./UsersSection.jsx'), { loading: SectionFallback })
 
 const SECTIONS = [
     { id: 'overview', label: 'Overview', hint: 'Platform pulse', icon: GridIcon },

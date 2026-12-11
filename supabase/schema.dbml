@@ -114,9 +114,22 @@ Table user_achievements {
   user_id bigint [not null, ref: > users.id]
   achievement_id integer [not null, ref: > achievements.id]
   unlocked_at timestamptz [not null, default: `now()`]
+  notified_at timestamptz
 
   indexes {
     (user_id, achievement_id) [pk]
+  }
+}
+
+Table user_border_unlocks {
+  user_id bigint [not null, ref: > users.id]
+  border_tier varchar(16) [not null]
+  completion_pct numeric(5,2) [not null, default: 0]
+  unlocked_at timestamptz [not null, default: `now()`]
+  notified_at timestamptz
+
+  indexes {
+    (user_id, border_tier) [pk]
   }
 }
 

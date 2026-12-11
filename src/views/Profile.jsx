@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { apiRequest, getStoredUser, getToken, readJson, setStoredUser } from '../lib/api.js'
-import { formatNumber, initials, rankFrame } from '../lib/format.js'
+import { formatNumber, initials } from '../lib/format.js'
 import { badgeMeta } from '../lib/badges.js'
 import { getCachedBadgeColor, loadBadgeColor } from '../lib/badgeColor.js'
 import { ViewError, ViewLoading } from '../components/ViewState.jsx'
@@ -149,9 +149,13 @@ function Profile() {
         account: profileData?.user?.account || storedUser?.account || 'user',
         bio: profileData?.user?.bio ?? (isAdminAccount ? 'DecryptMe platform administrator' : 'CTF Player'),
         avatar_url: profileData?.user?.avatar_url || null,
+        avatar_border: profileData?.user?.avatar_border || null,
+        completion_pct: profileData?.user?.completion_pct ?? 0,
+        active_solved_count: profileData?.user?.active_solved_count ?? 0,
+        total_challenges: profileData?.user?.total_challenges ?? 0,
         total_points: profileData?.user?.total_points ?? 0,
         solved_count: profileData?.user?.solved_count ?? 0,
-        rank: profileData?.user?.rank ?? (isAdminAccount ? '-' : 1),
+        rank: profileData?.user?.rank ?? '-',
         created_at: profileData?.user?.created_at || null,
     }
 
@@ -164,9 +168,9 @@ function Profile() {
         { label: 'Clearance', value: user.role === 'admin' ? 'Admin' : 'Operator', detail: 'Account tier', icon: FlameIcon },
     ]
 
-    const skills = profileData?.skills || []
     const activity = profileData?.activity || []
     const achievements = profileData?.achievements || []
+    const scoreHistory = profileData?.score_progression || []
 
     const memberSince = user.created_at
         ? new Date(user.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
@@ -228,7 +232,11 @@ function Profile() {
 
                     <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
                         <div className="flex min-w-0 flex-col gap-4">
-                            <SkillBreakdown skills={skills} />
+                            <ScoreProgressionGraph
+                                createdAt={user.created_at}
+                                totalPoints={user.total_points}
+                                history={scoreHistory}
+                            />
                             <RecentActivity activity={activity} />
                         </div>
                         <div className="flex min-w-0 flex-col gap-4">
@@ -261,7 +269,7 @@ function ProfileHeader({
     avatarInputRef,
 }) {
     const userInitials = initials(user.username || 'OP')
-    const frame = rankFrame(user.rank)
+    const hasBorder = Boolean(user.avatar_border)
     const rankLabel = Number.isFinite(Number(user.rank)) ? `#${user.rank}` : 'Unranked'
 
     return (
@@ -274,9 +282,9 @@ function ProfileHeader({
 
             <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center">
                 <div className="relative shrink-0">
-                    {frame ? (
+                    {hasBorder ? (
                         <RankAvatar
-                            rank={user.rank}
+                            border={user.avatar_border}
                             src={user.avatar_url}
                             alt={`${user.username} profile picture`}
                             initials={userInitials}
@@ -375,40 +383,265 @@ function StatCard({ stat }) {
     )
 }
 
-function SkillBreakdown({ skills }) {
-    const totalSolved = skills.reduce((acc, s) => acc + s.solved, 0)
-    const totalCount = skills.reduce((acc, s) => acc + s.total, 0)
+function ScoreProgressionGraph({ createdAt, totalPoints, history }) {
+    const [range, setRange] = useState('all')
+    const [categoryFilter, setCategoryFilter] = useState('all')
+    const [hover, setHover] = useState(null)
+    const [nowMs] = useState(() => Date.now())
+
+    const normalizedHistory = useMemo(() => {
+        return (history || [])
+            .map((h) => ({
+                at: new Date(h.solved_at),
+                points: Number(h.points_awarded || 0),
+                category: String(h.category || ''),
+            }))
+            .filter((h) => !Number.isNaN(h.at.getTime()))
+            .filter((h) => {
+                if (categoryFilter === 'cryptography') return /crypto/i.test(h.category)
+                if (categoryFilter === 'forensics') return /forensic/i.test(h.category)
+                return true
+            })
+            .sort((a, b) => a.at - b.at)
+    }, [history, categoryFilter])
+
+    const createdDate = useMemo(() => {
+        const d = createdAt ? new Date(createdAt) : null
+        if (d && !Number.isNaN(d.getTime())) return d
+        return normalizedHistory[0]?.at || new Date(nowMs)
+    }, [createdAt, normalizedHistory, nowMs])
+
+    const { series, earnedInPeriod, highestScore, currentScore, startLabel } = useMemo(() => {
+        const now = new Date(nowMs)
+        const rangeDays = range === '7' ? 7 : range === '30' ? 30 : range === '90' ? 90 : null
+        const windowStart = rangeDays ? new Date(now.getTime() - rangeDays * 24 * 60 * 60 * 1000) : new Date(createdDate)
+        const displayStart = rangeDays
+            ? (windowStart > createdDate ? windowStart : new Date(createdDate))
+            : new Date(createdDate)
+
+        let baseline = 0
+        let earned = 0
+        const pointsInWindow = []
+
+        for (const item of normalizedHistory) {
+            if (item.at < displayStart) {
+                baseline += item.points
+            } else if (item.at <= now) {
+                earned += item.points
+                pointsInWindow.push({ at: item.at, points: item.points })
+            } else {
+                pointsInWindow.push({ at: item.at, points: item.points })
+            }
+        }
+
+        const filteredCurrent = baseline + earned
+        // For "all challenges", prefer the authoritative totalPoints; for category filters use the filtered cumulative.
+        const actualCurrent = categoryFilter === 'all'
+            ? (Number.isFinite(Number(totalPoints)) ? Number(totalPoints) : filteredCurrent)
+            : filteredCurrent
+        const pts = []
+        let running = baseline
+        pts.push({ at: new Date(displayStart), cumulative: running, points: 0, label: 'Start' })
+        for (const p of pointsInWindow) {
+            running += p.points
+            pts.push({ at: p.at, cumulative: running, points: p.points })
+        }
+
+        const last = pts[pts.length - 1]
+        if (!last || last.at.getTime() < now.getTime()) {
+            pts.push({ at: now, cumulative: actualCurrent, points: 0, label: 'Now' })
+        } else if (last && last.cumulative !== actualCurrent) {
+            pts.push({ at: now, cumulative: actualCurrent, points: 0, label: 'Now' })
+        }
+
+        const safePts = pts.map((p) => ({ ...p, cumulative: Math.max(0, Number(p.cumulative || 0)) }))
+        const highest = safePts.reduce((m, p) => Math.max(m, p.cumulative), 0)
+
+        return {
+            series: safePts,
+            earnedInPeriod: earned,
+            highestScore: Math.max(highest, actualCurrent),
+            currentScore: actualCurrent,
+            startLabel: displayStart,
+        }
+    }, [range, normalizedHistory, createdDate, totalPoints, categoryFilter, nowMs])
+
+    const w = 760
+    const h = 280
+    const pad = { top: 18, right: 20, bottom: 34, left: 48 }
+    const iw = w - pad.left - pad.right
+    const ih = h - pad.top - pad.bottom
+
+    const minX = series[0]?.at.getTime() || 0
+    const maxX = series[series.length - 1]?.at.getTime() || 1
+    const xSpan = Math.max(maxX - minX, 1)
+    const yMaxRaw = Math.max(10, ...series.map((p) => p.cumulative), currentScore)
+    const yMax = Math.ceil(yMaxRaw / 10) * 10 || 10
+
+    const xFor = (date) => pad.left + ((date.getTime() - minX) / xSpan) * iw
+    const yFor = (val) => pad.top + ih - (Math.max(0, val) / yMax) * ih
+
+    const linePath = series.map((p, i) => `${i === 0 ? 'M' : 'L'} ${xFor(p.at).toFixed(2)} ${yFor(p.cumulative).toFixed(2)}`).join(' ')
+    const areaPath = series.length
+        ? `${linePath} L ${xFor(series[series.length - 1].at).toFixed(2)} ${(pad.top + ih).toFixed(2)} L ${xFor(series[0].at).toFixed(2)} ${(pad.top + ih).toFixed(2)} Z`
+        : ''
+
+    const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => Math.round(yMax * t))
+    const xTickCount = range === '7' ? 4 : 5
+    const xTicks = Array.from({ length: xTickCount }, (_, i) => new Date(minX + (xSpan * i) / (xTickCount - 1 || 1)))
+
+    const formatDate = (d) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+    const formatDateTime = (d) => d.toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+    const ranges = [
+        { key: '7', label: '7 Days' },
+        { key: '30', label: '30 Days' },
+        { key: '90', label: '90 Days' },
+        { key: 'all', label: 'All Time' },
+    ]
+
+    const categoryFilters = [
+        { key: 'all', label: 'All Challenges' },
+        { key: 'cryptography', label: 'Cryptography Only' },
+        { key: 'forensics', label: 'Forensics Only' },
+    ]
+
     return (
         <section className="rounded-2xl border border-white/[0.07] bg-[#080d0a]/80 p-4 backdrop-blur-sm sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                    <h2 className="text-[14px] font-semibold text-white">Skill breakdown</h2>
-                    <p className="mt-1 text-[11px] text-muted">Solve progress by category.</p>
+                    <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-neon/70">Score progression</p>
+                    <h2 className="mt-1 text-[15px] font-semibold text-white">Cumulative score over time</h2>
+                    <p className="mt-1 text-[11px] text-muted">Total points earned since account creation ({formatDate(new Date(createdDate))}).</p>
                 </div>
-                <span className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.14em] text-muted">
-                    {totalSolved} / {totalCount} solved
-                </span>
+                <div className="flex flex-wrap gap-1.5">
+                    {ranges.map((r) => (
+                        <button
+                            key={r.key}
+                            type="button"
+                            onClick={() => { setRange(r.key); setHover(null) }}
+                            className={`rounded-full border px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.1em] transition ${range === r.key ? 'border-neon/35 bg-neon/[0.08] text-neon' : 'border-white/[0.08] bg-white/[0.02] text-muted hover:text-white/80'}`}
+                        >
+                            {r.label}
+                        </button>
+                    ))}
+                </div>
             </div>
-            <div className="mt-5 space-y-4">
-                {skills.map((skill) => {
-                    const percent = skill.total > 0 ? Math.round((skill.solved / skill.total) * 100) : 0
+
+            <div className="mt-3 flex flex-wrap gap-1.5">
+                {categoryFilters.map((f) => (
+                    <button
+                        key={f.key}
+                        type="button"
+                        onClick={() => { setCategoryFilter(f.key); setHover(null) }}
+                        className={`rounded-full border px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.1em] transition ${categoryFilter === f.key ? 'border-sky-400/35 bg-sky-400/[0.08] text-sky-300' : 'border-white/[0.08] bg-white/[0.02] text-muted hover:text-white/80'}`}
+                    >
+                        {f.label}
+                    </button>
+                ))}
+            </div>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                <div className="rounded-xl border border-white/[0.07] bg-black/20 px-3 py-3">
+                    <p className="font-mono text-[8px] uppercase tracking-[0.14em] text-muted">{categoryFilter === 'all' ? 'Current score' : 'Category score'}</p>
+                    <p className="mt-1.5 text-[20px] font-semibold leading-none text-white">{formatNumber(currentScore)} <span className="text-[10px] font-normal text-muted">pts</span></p>
+                </div>
+                <div className="rounded-xl border border-white/[0.07] bg-black/20 px-3 py-3">
+                    <p className="font-mono text-[8px] uppercase tracking-[0.14em] text-muted">Earned in period</p>
+                    <p className="mt-1.5 text-[20px] font-semibold leading-none text-neon">{formatNumber(earnedInPeriod)} <span className="text-[10px] font-normal text-muted">pts</span></p>
+                </div>
+                <div className="rounded-xl border border-white/[0.07] bg-black/20 px-3 py-3">
+                    <p className="font-mono text-[8px] uppercase tracking-[0.14em] text-muted">Highest score</p>
+                    <p className="mt-1.5 text-[20px] font-semibold leading-none text-white">{formatNumber(highestScore)} <span className="text-[10px] font-normal text-muted">pts</span></p>
+                </div>
+            </div>
+
+            <div className="relative mt-4 rounded-xl border border-white/[0.06] bg-black/20 p-2 sm:p-3">
+                <svg viewBox={`0 0 ${w} ${h}`} className="h-[220px] w-full sm:h-[280px]" role="img" aria-label="Cumulative score line graph">
+                    <defs>
+                        <linearGradient id="scoreLineFill" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#73f76d" stopOpacity="0.28" />
+                            <stop offset="100%" stopColor="#73f76d" stopOpacity="0" />
+                        </linearGradient>
+                        <linearGradient id="scoreLineStroke" x1="0" y1="0" x2="1" y2="0">
+                            <stop offset="0%" stopColor="#73f76d" stopOpacity="0.7" />
+                            <stop offset="100%" stopColor="#b7ffb2" stopOpacity="1" />
+                        </linearGradient>
+                        <filter id="scoreGlow">
+                            <feGaussianBlur stdDeviation="2.5" result="blur" />
+                            <feMerge>
+                                <feMergeNode in="blur" />
+                                <feMergeNode in="SourceGraphic" />
+                            </feMerge>
+                        </filter>
+                    </defs>
+
+                    {yTicks.map((tick) => {
+                        const y = yFor(tick)
+                        return (
+                            <g key={tick}>
+                                <line x1={pad.left} y1={y} x2={w - pad.right} y2={y} stroke="rgba(255,255,255,0.07)" strokeDasharray="4 4" />
+                                <text x={pad.left - 8} y={y + 3} textAnchor="end" fontSize="9" fill="rgba(255,255,255,0.45)" fontFamily="ui-monospace, monospace">{tick}</text>
+                            </g>
+                        )
+                    })}
+
+                    {xTicks.map((tick, i) => {
+                        const x = xFor(tick)
+                        return (
+                            <g key={i}>
+                                <line x1={x} y1={pad.top} x2={x} y2={pad.top + ih} stroke="rgba(255,255,255,0.03)" />
+                                <text x={x} y={h - 8} textAnchor="middle" fontSize="9" fill="rgba(255,255,255,0.45)" fontFamily="ui-monospace, monospace">{formatDate(tick)}</text>
+                            </g>
+                        )
+                    })}
+
+                    {areaPath ? <path d={areaPath} fill="url(#scoreLineFill)" /> : null}
+                    {linePath ? <path d={linePath} fill="none" stroke="url(#scoreLineStroke)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" filter="url(#scoreGlow)" /> : null}
+
+                    {series.map((p, i) => {
+                        const x = xFor(p.at)
+                        const y = yFor(p.cumulative)
+                        const isHover = hover === i
+                        const isEarn = p.points > 0
+                        return (
+                            <g key={`${p.at.getTime()}-${i}`}>
+                                {(isEarn || isHover) && (
+                                    <circle cx={x} cy={y} r={isHover ? 5 : 3.5} fill={isHover ? '#d7ffd3' : '#73f76d'} stroke="#081008" strokeWidth="1.5" />
+                                )}
+                                <circle
+                                    cx={x} cy={y} r="10" fill="transparent"
+                                    onMouseEnter={() => setHover(i)}
+                                    onMouseLeave={() => setHover(null)}
+                                />
+                            </g>
+                        )
+                    })}
+                </svg>
+
+                {hover !== null && series[hover] && (() => {
+                    const p = series[hover]
+                    const left = ((xFor(p.at) - pad.left) / iw) * 100
+                    const top = (yFor(p.cumulative) / h) * 100
                     return (
-                        <div key={skill.name}>
-                            <div className="flex items-center justify-between gap-3">
-                                <p className="text-[12px] text-white/80">{skill.name}</p>
-                                <p className="shrink-0 font-mono text-[9px] text-muted">{skill.solved} / {skill.total}</p>
-                            </div>
-                            <div role="progressbar" aria-label={skill.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
-                                <div className="h-full rounded-full bg-neon/80 shadow-[0_0_8px_rgba(115,247,109,0.3)]" style={{ width: `${percent}%` }} />
-                            </div>
+                        <div
+                            className="pointer-events-none absolute z-10 -translate-x-1/2 rounded-lg border border-neon/20 bg-[#09110c]/95 px-3 py-2 shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
+                            style={{ left: `calc(${left}% * 0.86 + 7%)`, top: `max(8px, calc(${top}% - 52px))` }}
+                        >
+                            <p className="font-mono text-[8px] uppercase tracking-[0.1em] text-muted">{formatDateTime(p.at)}</p>
+                            <p className="mt-1 font-mono text-[11px] font-semibold text-neon">{formatNumber(p.cumulative)} pts</p>
+                            {p.points > 0 ? <p className="mt-0.5 font-mono text-[8px] text-white/60">+{formatNumber(p.points)} pts earned</p> : null}
                         </div>
                     )
-                })}
+                })()}
             </div>
+
+            <p className="mt-3 text-[10px] text-muted">
+                Showing cumulative points from {formatDateTime(startLabel)} to now. Points earned before the selected range are included in the starting value.
+            </p>
         </section>
     )
 }
-
 function RecentActivity({ activity }) {
     return (
         <section className="rounded-2xl border border-white/[0.07] bg-[#080d0a]/80 p-4 backdrop-blur-sm sm:p-5">
@@ -564,7 +797,7 @@ function BadgeCard({ badge }) {
     const isLocked = !badge.unlocked
     const meta = badgeMeta(badge.code) || {}
     const effect = meta.effect || 'gold'
-    const image = meta.image || `/badges/${String(badge.code || '').toLowerCase()}.png`
+    const image = meta.image || `/badges/${String(badge.code || '').toLowerCase()}.webp`
     const cached = getCachedBadgeColor(image)
     const [loadedSample, setLoadedSample] = useState(null)
     const sampled = cached || (loadedSample?.image === image ? loadedSample.value : null)

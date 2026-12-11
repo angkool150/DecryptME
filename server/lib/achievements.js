@@ -3,6 +3,7 @@
 // Safe to call repeatedly (user_achievements has a PK on user_id+achievement_id).
 
 import pool from '../db.js'
+import { getUserBorderProgress, syncUserBorderUnlocks } from './avatarBorders.js'
 
 const CRYPTO_GOD_SLUGS = [
     'triple-broadcast',
@@ -63,12 +64,12 @@ async function getUserAchievementStats(userId) {
         [userId]
     )
 
-    // Rank across all active users (same ordering used elsewhere).
+    // Rank across all active users using true SQL RANK() ties (no username tie-breaker).
     const [[rankRow]] = await pool.query(
         `SELECT rank_position
          FROM (
             SELECT id,
-                   RANK() OVER (ORDER BY total_points DESC, solved_count DESC, username ASC) AS rank_position
+                   RANK() OVER (ORDER BY total_points DESC, solved_count DESC) AS rank_position
             FROM users
             WHERE is_active = TRUE
          ) ranked
@@ -142,4 +143,107 @@ export async function syncUserAchievements(userId) {
     }
 
     return { awarded, stats }
+}
+
+export async function getPendingRewards(userId) {
+    if (!userId) return []
+
+    const [achRows] = await pool.query(
+        `SELECT a.id, a.code, a.name, a.description, a.points_bonus, ua.unlocked_at
+         FROM user_achievements ua
+         JOIN achievements a ON a.id = ua.achievement_id
+         WHERE ua.user_id = ?
+           AND ua.notified_at IS NULL
+           AND a.is_active = TRUE
+         ORDER BY ua.unlocked_at ASC, a.id ASC`,
+        [userId]
+    )
+
+    const [borderRows] = await pool.query(
+        `SELECT border_tier, completion_pct, unlocked_at
+         FROM user_border_unlocks
+         WHERE user_id = ?
+           AND notified_at IS NULL
+         ORDER BY CASE border_tier
+             WHEN 'recruit' THEN 1
+             WHEN 'operative' THEN 2
+             WHEN 'elite' THEN 3
+             ELSE 4
+         END ASC`,
+        [userId]
+    )
+
+    const rewards = [
+        ...achRows.map((row) => ({
+            key: `achievement:${row.id}`,
+            type: 'achievement',
+            id: Number(row.id),
+            code: row.code,
+            name: row.name,
+            description: row.description,
+            pointsBonus: Number(row.points_bonus || 0),
+            unlockedAt: row.unlocked_at,
+        })),
+        ...borderRows.map((row) => ({
+            key: `border:${row.border_tier}`,
+            type: 'border',
+            tier: row.border_tier,
+            completionPct: Number(row.completion_pct || 0),
+            unlockedAt: row.unlocked_at,
+        })),
+    ]
+
+    return rewards
+}
+
+export async function syncUserRewards(userId) {
+    if (!userId) {
+        return {
+            awardedAchievements: [],
+            awardedBorders: [],
+            borderProgress: await getUserBorderProgress(null),
+            pendingRewards: [],
+        }
+    }
+
+    const achResult = await syncUserAchievements(userId)
+    const borderResult = await syncUserBorderUnlocks(userId)
+    const pendingRewards = await getPendingRewards(userId)
+
+    return {
+        awardedAchievements: achResult.awarded,
+        awardedBorders: borderResult.newlyUnlocked,
+        borderProgress: borderResult.progress,
+        pendingRewards,
+    }
+}
+
+export async function acknowledgeReward(userId, { type, id, tier }) {
+    if (!userId) return false
+
+    if (type === 'achievement') {
+        const achievementId = Number(id)
+        if (!Number.isFinite(achievementId) || achievementId <= 0) return false
+        const [result] = await pool.query(
+            `UPDATE user_achievements
+             SET notified_at = NOW()
+             WHERE user_id = ? AND achievement_id = ? AND notified_at IS NULL`,
+            [userId, achievementId]
+        )
+        return result.affectedRows > 0
+    }
+
+    if (type === 'border') {
+        const cleanTier = String(tier || '').toLowerCase().trim()
+        if (!['recruit', 'operative', 'elite'].includes(cleanTier)) return false
+        const [result] = await pool.query(
+            `UPDATE user_border_unlocks
+             SET notified_at = NOW()
+             WHERE user_id = ? AND border_tier = ? AND notified_at IS NULL`,
+            [userId, cleanTier]
+        )
+        return result.affectedRows > 0
+    }
+
+    return false
 }

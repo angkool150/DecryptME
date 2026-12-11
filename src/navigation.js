@@ -16,8 +16,11 @@ export function navigate(href) {
     const samePath = url.pathname === window.location.pathname
 
     if (samePath && url.hash) {
-        document.getElementById(url.hash.slice(1))?.scrollIntoView({ behavior: 'smooth' })
         window.history.replaceState({}, '', `${url.pathname}${url.hash}`)
+        window.dispatchEvent(new HashChangeEvent('hashchange'))
+        requestAnimationFrame(() => {
+            document.getElementById(url.hash.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        })
         return
     }
 

@@ -1,11 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import dynamic from 'next/dynamic'
 import ChallengeCard from '../components/ChallengeCard.jsx'
-import ChallengeModal from '../components/ChallengeModal.jsx'
 import { apiRequest } from '../lib/api.js'
 import { useReloadToken } from '../lib/hooks.js'
 import { ViewError, ViewLoading } from '../components/ViewState.jsx'
+
+const ChallengeModal = dynamic(() => import('../components/ChallengeModal.jsx'), { ssr: false })
 
 function Challenges() {
     const [categories, setCategories] = useState([])

@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { navigate } from '../navigation.js'
-import { apiRequest, clearSession, getStoredUser } from '../lib/api.js'
+import { apiRequest, clearSession, getStoredUser, setStoredUser } from '../lib/api.js'
 import { formatNumber, initials } from '../lib/format.js'
 import RankAvatar from './RankAvatar.jsx'
 
@@ -25,30 +25,62 @@ function Navbar({ activeItem = 'Dashboard' }) {
     const isAdmin = authUser?.role === 'admin'
     const navItems = isAdmin ? [...NAV_ITEMS, { label: 'Admin', href: '/admin' }] : NAV_ITEMS
     const profileLinks = isAdmin ? [...PROFILE_LINKS, ADMIN_LINK] : PROFILE_LINKS
-    const points = Number(authUser?.total_points || 0)
+    const [points, setPoints] = useState(() => Number(authUser?.total_points || 0))
     const [avatarUrl, setAvatarUrl] = useState(authUser?.avatar_url || null)
-    const [rank, setRank] = useState(authUser?.rank ?? null)
+    const [avatarBorder, setAvatarBorder] = useState(authUser?.avatar_border || null)
+
+    const refreshUserChrome = useCallback(() => {
+        if (!authUser?.id) return
+        apiRequest('/api/users/me')
+            .then((data) => {
+                const nextAvatar = data?.user?.avatar_url || null
+                const nextBorder = data?.user?.avatar_border || null
+                const nextPoints = Number(data?.user?.total_points || 0)
+                setAvatarUrl(nextAvatar)
+                setAvatarBorder(nextBorder)
+                setPoints(nextPoints)
+                setStoredUser({
+                    avatar_url: nextAvatar,
+                    avatar_border: nextBorder,
+                    total_points: nextPoints,
+                })
+            })
+            .catch(() => {
+                // Keep cached navbar profile state if the request fails.
+            })
+    }, [authUser?.id])
 
     useEffect(() => {
-        if (!authUser) return
+        if (!authUser?.id) return
         let active = true
         apiRequest('/api/users/me')
             .then((data) => {
                 if (!active) return
-                setAvatarUrl(data?.user?.avatar_url || null)
-                const nextRank = Number(data?.user?.rank)
-                setRank(Number.isFinite(nextRank) ? nextRank : null)
+                const nextAvatar = data?.user?.avatar_url || null
+                const nextBorder = data?.user?.avatar_border || null
+                const nextPoints = Number(data?.user?.total_points || 0)
+                setAvatarUrl(nextAvatar)
+                setAvatarBorder(nextBorder)
+                setPoints(nextPoints)
+                setStoredUser({
+                    avatar_url: nextAvatar,
+                    avatar_border: nextBorder,
+                    total_points: nextPoints,
+                })
             })
             .catch(() => {
-                // Keep the cached avatar/rank if the profile request fails.
+                // Keep the cached avatar/border if the profile request fails.
             })
+
+        const handleProfileUpdated = () => refreshUserChrome()
+        window.addEventListener('decryptme:profile-updated', handleProfileUpdated)
         return () => {
             active = false
+            window.removeEventListener('decryptme:profile-updated', handleProfileUpdated)
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [authUser?.id])
+    }, [authUser?.id, refreshUserChrome])
 
-    const [active, setActive] = useState(activeItem)
+    const active = activeItem
     const [mobileOpen, setMobileOpen] = useState(false)
     const [profileOpen, setProfileOpen] = useState(false)
 
@@ -93,8 +125,7 @@ function Navbar({ activeItem = 'Dashboard' }) {
         }
     }, [mobileOpen, profileOpen])
 
-    function selectNavItem(label) {
-        setActive(label)
+    function selectNavItem() {
         setMobileOpen(false)
         setProfileOpen(false)
     }
@@ -212,7 +243,7 @@ function Navbar({ activeItem = 'Dashboard' }) {
                                 : 'border-white/10 bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.05]'
                                 }`}
                         >
-                            <Avatar name={displayName} avatarUrl={avatarUrl} rank={rank} />
+                            <Avatar name={displayName} avatarUrl={avatarUrl} border={avatarBorder} />
                             <span className="hidden text-left sm:block">
                                 <span className="block text-[12px] font-medium leading-tight text-white">{displayName}</span>
                                 <span className="block font-mono text-[9px] leading-tight text-muted">
@@ -233,7 +264,7 @@ function Navbar({ activeItem = 'Dashboard' }) {
                             >
                                 <div className="border-b border-white/[0.07] bg-white/[0.02] p-4">
                                     <div className="flex items-center gap-3">
-                                        <Avatar size="lg" name={displayName} avatarUrl={avatarUrl} rank={rank} />
+                                        <Avatar size="lg" name={displayName} avatarUrl={avatarUrl} border={avatarBorder} />
                                         <div className="min-w-0">
                                             <p className="truncate text-sm font-medium text-white">{displayName}</p>
                                             <p className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.12em] text-muted">
@@ -336,7 +367,7 @@ function Navbar({ activeItem = 'Dashboard' }) {
                                 }}
                                 className="flex items-center gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] p-2.5 transition hover:border-white/15 hover:bg-white/[0.04]"
                             >
-                                <Avatar name={displayName} avatarUrl={avatarUrl} rank={rank} />
+                                <Avatar name={displayName} avatarUrl={avatarUrl} border={avatarBorder} />
                                 <span className="min-w-0">
                                     <span className="block text-[13px] font-medium text-white">{displayName}</span>
                                     <span className="block truncate font-mono text-[9px] uppercase tracking-[0.1em] text-muted">
@@ -409,17 +440,15 @@ function AdminIcon({ className }) {
     )
 }
 
-function Avatar({ size = 'sm', name = '', avatarUrl = null, rank = null }) {
+function Avatar({ size = 'sm', name = '', avatarUrl = null, border = null }) {
     const avatarInitials = initials(name)
     const [failed, setFailed] = useState(false)
-    const rankNumber = Number(rank)
-    const isTopThree = rankNumber >= 1 && rankNumber <= 3
     const frameSize = size === 'lg' ? 'md' : 'sm'
 
-    if (isTopThree) {
+    if (border) {
         return (
             <RankAvatar
-                rank={rankNumber}
+                border={border}
                 src={avatarUrl}
                 alt={`${name} profile picture`}
                 initials={avatarInitials}

@@ -1,11 +1,26 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { apiRequest, getStoredUser } from '../lib/api.js'
-import { formatNumber, initials, rankFrame } from '../lib/format.js'
+import { formatNumber, initials } from '../lib/format.js'
 import RankAvatar from '../components/RankAvatar.jsx'
 import { BadgeStrip } from '../components/AchievementBadges.jsx'
 import { ViewError, ViewLoading } from '../components/ViewState.jsx'
+
+function mapPlayerRow(row) {
+    return {
+        rank: Number(row.rank_position),
+        name: row.username,
+        userId: row.user_id,
+        initials: initials(row.username),
+        avatarUrl: row.avatar_url || null,
+        avatarBorder: row.avatar_border || null,
+        completionPct: Number(row.completion_pct || 0),
+        points: Number(row.points),
+        solved: Number(row.solved_challenges),
+        badges: Array.isArray(row.badges) ? row.badges : [],
+    }
+}
 
 function Leaderboard() {
     const [players, setPlayers] = useState([])
@@ -14,6 +29,8 @@ function Leaderboard() {
     const [error, setError] = useState(null)
 
     useEffect(() => {
+        let active = true
+
         async function fetchLeaderboard() {
             try {
                 setLoading(true)
@@ -21,44 +38,49 @@ function Leaderboard() {
                     errorMessage: 'Failed to load leaderboard from database',
                     includeServerError: false,
                 })
+                if (!active) return
 
-                const mapped = (data.leaderboard || []).map((row) => ({
-                    rank: Number(row.rank_position),
-                    name: row.username,
-                    userId: row.user_id,
-                    initials: initials(row.username),
-                    avatarUrl: row.avatar_url || null,
-                    points: Number(row.points),
-                    solved: Number(row.solved_challenges),
-                    badges: Array.isArray(row.badges) ? row.badges : [],
-                }))
-
+                const mapped = (data.leaderboard || []).map(mapPlayerRow)
                 setPlayers(mapped)
 
                 const me = data.my_rank || data.me
                 if (me) {
-                    setMyRank({
-                        rank: Number(me.rank_position),
-                        name: me.username,
-                        userId: me.user_id,
-                        initials: initials(me.username),
-                        avatarUrl: me.avatar_url || null,
-                        points: Number(me.points),
-                        solved: Number(me.solved_challenges),
-                        badges: Array.isArray(me.badges) ? me.badges : [],
-                    })
+                    setMyRank(mapPlayerRow(me))
                 }
             } catch (err) {
-                setError(err.message)
+                if (active) setError(err.message)
             } finally {
-                setLoading(false)
+                if (active) setLoading(false)
             }
         }
 
         fetchLeaderboard()
+        return () => {
+            active = false
+        }
     }, [])
 
-    const topThree = players.slice(0, 3)
+    const rankCounts = useMemo(() => {
+        const counts = new Map()
+        for (const p of players) {
+            counts.set(p.rank, (counts.get(p.rank) || 0) + 1)
+        }
+        return counts
+    }, [players])
+
+    // Fair podium: include every operator who genuinely holds Rank 1, 2, or 3.
+    const podiumPlayers = useMemo(
+        () => players.filter((player) => Number.isFinite(player.rank) && player.rank >= 1 && player.rank <= 3),
+        [players]
+    )
+
+    const podiumGridClass =
+        podiumPlayers.length === 1
+            ? 'sm:grid-cols-1 max-w-md'
+            : podiumPlayers.length === 2
+              ? 'sm:grid-cols-2'
+              : 'sm:grid-cols-3'
+
     const storedUser = getStoredUser()
     const currentUserId = storedUser ? storedUser.id : null
 
@@ -95,11 +117,15 @@ function Leaderboard() {
 
             {!loading && !error && (
                 <>
-                    {topThree.length > 0 && (
-                        <section aria-label="Top operators" className="mt-6 grid gap-3 sm:grid-cols-3">
+                    {podiumPlayers.length > 0 && (
+                        <section aria-label="Top operators" className={`mt-6 grid gap-3 ${podiumGridClass}`}>
                             <h2 className="sr-only">Top operators</h2>
-                            {topThree.map((player) => (
-                                <PodiumCard key={player.rank} player={player} />
+                            {podiumPlayers.map((player) => (
+                                <PodiumCard
+                                    key={player.userId}
+                                    player={player}
+                                    isTied={(rankCounts.get(player.rank) || 0) > 1}
+                                />
                             ))}
                         </section>
                     )}
@@ -114,7 +140,7 @@ function Leaderboard() {
                                     Global rankings
                                 </h2>
                                 <p className="mt-1 text-[11px] text-muted">
-                                    Points synced directly from database.
+                                    Points synced directly from database. Tied scores share equal rank.
                                 </p>
                             </div>
                             <span className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.14em] text-muted">
@@ -125,13 +151,19 @@ function Leaderboard() {
                         <ol aria-label="Operator rankings">
                             {players.map((player) => (
                                 <RankRow
-                                    key={player.rank}
+                                    key={player.userId}
                                     player={player}
                                     isYou={player.userId === currentUserId}
+                                    isTied={(rankCounts.get(player.rank) || 0) > 1}
                                 />
                             ))}
                             {myRank && !players.some((p) => p.userId === currentUserId) && (
-                                <RankRow player={myRank} isYou />
+                                <RankRow
+                                    key={`me-${myRank.userId}`}
+                                    player={myRank}
+                                    isYou
+                                    isTied={(rankCounts.get(myRank.rank) || 0) > 1}
+                                />
                             )}
                         </ol>
                     </section>
@@ -141,7 +173,7 @@ function Leaderboard() {
     )
 }
 
-function PodiumCard({ player }) {
+function PodiumCard({ player, isTied = false }) {
     const isLeader = player.rank === 1
 
     return (
@@ -160,29 +192,54 @@ function PodiumCard({ player }) {
             ) : null}
 
             <div className="relative flex items-center justify-between gap-3">
-                <span
-                    className={`font-mono text-[9px] uppercase tracking-[0.16em] ${
-                        isLeader ? 'text-neon' : 'text-muted'
-                    }`}
-                >
-                    Rank {String(player.rank).padStart(2, '0')}
-                </span>
+                <div className="flex items-center gap-2">
+                    <span
+                        className={`font-mono text-[9px] uppercase tracking-[0.16em] ${
+                            isLeader ? 'text-neon' : 'text-muted'
+                        }`}
+                    >
+                        Rank {String(player.rank).padStart(2, '0')}
+                    </span>
+                    {isTied ? (
+                        <span className="rounded border border-white/15 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-[0.12em] text-white/75">
+                            Tied
+                        </span>
+                    ) : null}
+                </div>
                 {isLeader ? (
                     <span className="rounded-full border border-neon/25 bg-neon/[0.08] px-2 py-0.5 font-mono text-[8px] uppercase tracking-[0.14em] text-neon">
-                        Leader
+                        {isTied ? 'Co-Leader' : 'Leader'}
                     </span>
                 ) : null}
             </div>
 
             <div className="relative mt-4 flex items-center gap-3.5 lg:gap-4">
-                <RankAvatar
-                    rank={player.rank}
-                    src={player.avatarUrl}
-                    alt={`${player.name} profile picture`}
-                    initials={player.initials}
-                    size="podium"
-                    ambient
-                />
+                {player.avatarBorder ? (
+                    <RankAvatar
+                        border={player.avatarBorder}
+                        src={player.avatarUrl}
+                        alt={`${player.name} profile picture`}
+                        initials={player.initials}
+                        size="podium"
+                        ambient
+                    />
+                ) : (
+                    <span
+                        aria-hidden="true"
+                        className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl border border-white/10 bg-white/[0.03] font-mono text-sm font-semibold text-white/80 lg:size-16 lg:text-base"
+                    >
+                        {player.avatarUrl ? (
+                            <AvatarImage
+                                src={player.avatarUrl}
+                                alt={`${player.name} profile picture`}
+                                className="size-full object-cover"
+                                fallback={player.initials}
+                            />
+                        ) : (
+                            player.initials
+                        )}
+                    </span>
+                )}
                 <div className="min-w-0">
                     <h3 className="truncate text-[13px] font-medium text-white">{player.name}</h3>
                     <p className="mt-0.5 font-mono text-[9px] text-muted">
@@ -204,9 +261,7 @@ function PodiumCard({ player }) {
     )
 }
 
-function RankRow({ player, isYou = false }) {
-    const frame = rankFrame(player.rank)
-
+function RankRow({ player, isYou = false, isTied = false }) {
     return (
         <li
             aria-label={isYou ? 'Your position' : undefined}
@@ -216,18 +271,25 @@ function RankRow({ player, isYou = false }) {
                     : 'border-t border-white/[0.05] first:border-t-0'
             }`}
         >
-            <span
-                className={`w-7 shrink-0 font-mono text-[10px] ${
-                    player.rank <= 3 ? 'text-neon' : 'text-muted'
-                } ${isYou ? 'text-neon' : ''}`}
-            >
-                {player.rank}
-            </span>
+            <div className="flex w-12 shrink-0 flex-col items-start">
+                <span
+                    className={`font-mono text-[10px] ${
+                        player.rank <= 3 ? 'text-neon' : 'text-muted'
+                    } ${isYou ? 'text-neon' : ''}`}
+                >
+                    #{player.rank}
+                </span>
+                {isTied ? (
+                    <span className="mt-0.5 rounded border border-white/15 bg-white/[0.05] px-1 py-px font-mono text-[7px] uppercase tracking-[0.1em] text-white/65">
+                        Tied
+                    </span>
+                ) : null}
+            </div>
 
             <div className="flex w-14 shrink-0 items-center justify-center sm:w-16">
-                {frame ? (
+                {player.avatarBorder ? (
                     <RankAvatar
-                        rank={player.rank}
+                        border={player.avatarBorder}
                         src={player.avatarUrl}
                         alt={`${player.name} profile picture`}
                         initials={player.initials}
@@ -268,7 +330,7 @@ function RankRow({ player, isYou = false }) {
                     {player.badges?.length ? <BadgeStrip badges={player.badges} size="sm" fx className="min-w-0" /> : null}
                 </div>
                 <p className="mt-0.5 truncate font-mono text-[9px] text-muted">
-                    {player.solved} {player.solved === 1 ? 'solved' : 'solved'}
+                    {player.solved} solved
                 </p>
             </div>
 
@@ -287,7 +349,7 @@ function RankRow({ player, isYou = false }) {
 function AvatarImage({ src, alt, className, fallback }) {
     const [failed, setFailed] = useState(false)
     if (failed) return fallback
-    return <img src={src} alt={alt} onError={() => setFailed(true)} className={className} />
+    return <img src={src} alt={alt} loading="lazy" decoding="async" onError={() => setFailed(true)} className={className} />
 }
 
 export default Leaderboard

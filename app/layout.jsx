@@ -1,5 +1,20 @@
+import { JetBrains_Mono, Space_Grotesk } from 'next/font/google'
 import './globals.css'
 import NavigationBridge from '@/src/components/NavigationBridge.jsx'
+
+const spaceGrotesk = Space_Grotesk({
+    subsets: ['latin'],
+    weight: ['400', '500', '600', '700'],
+    display: 'swap',
+    variable: '--font-space-grotesk',
+})
+
+const jetbrainsMono = JetBrains_Mono({
+    subsets: ['latin'],
+    weight: ['400', '500', '600'],
+    display: 'swap',
+    variable: '--font-jetbrains-mono',
+})
 
 export const metadata = {
     title: 'decryptme — CTF platform',
@@ -22,15 +37,7 @@ export const viewport = {
 
 export default function RootLayout({ children }) {
     return (
-        <html lang="en">
-            <head>
-                <link rel="preconnect" href="https://fonts.googleapis.com" />
-                <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-                <link
-                    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap"
-                    rel="stylesheet"
-                />
-            </head>
+        <html lang="en" className={`${spaceGrotesk.variable} ${jetbrainsMono.variable}`}>
             <body>
                 {children}
                 <NavigationBridge />

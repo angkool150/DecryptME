@@ -1,6 +1,6 @@
-﻿export const BADGE_META = {
+export const BADGE_META = {
     FF: {
-        image: '/badges/ff.png',
+        image: '/badges/ff.webp',
         label: 'First Flag',
         effect: 'ember',
         color: '#ffb454',
@@ -8,7 +8,7 @@
         soft: 'rgba(255,180,84,0.14)',
     },
     CR: {
-        image: '/badges/cr.png',
+        image: '/badges/cr.webp',
         label: 'Crypto Mind',
         effect: 'violet',
         color: '#c084fc',
@@ -16,7 +16,7 @@
         soft: 'rgba(192,132,252,0.14)',
     },
     FO: {
-        image: '/badges/fo.png',
+        image: '/badges/fo.webp',
         label: 'Forensic Eye',
         effect: 'electric',
         color: '#67e8f9',
@@ -24,7 +24,7 @@
         soft: 'rgba(103,232,249,0.14)',
     },
     T100: {
-        image: '/badges/t100.png',
+        image: '/badges/t100.webp',
         label: 'Top 100',
         effect: 'gold',
         color: '#facc15',
@@ -32,7 +32,7 @@
         soft: 'rgba(250,204,21,0.14)',
     },
     H4G: {
-        image: '/badges/h4g.png',
+        image: '/badges/h4g.webp',
         label: 'Hack 4 the GOV',
         effect: 'signal',
         color: '#4ade80',
@@ -40,7 +40,7 @@
         soft: 'rgba(74,222,128,0.14)',
     },
     CGOD: {
-        image: '/badges/cgod.png',
+        image: '/badges/cgod.webp',
         label: 'Cryptography GOD',
         effect: 'holy',
         color: '#ffd36a',
@@ -48,7 +48,7 @@
         soft: 'rgba(255,211,106,0.16)',
     },
     FM: {
-        image: '/badges/fm.png',
+        image: '/badges/fm.webp',
         label: 'Forensics Maniac',
         effect: 'crimson',
         color: '#fb7185',
@@ -56,7 +56,7 @@
         soft: 'rgba(251,113,133,0.14)',
     },
     ORB1T: {
-        image: '/badges/orb1t.png',
+        image: '/badges/orb1t.webp',
         label: 'Welcome to ORB1T',
         effect: 'cosmic',
         color: '#a78bfa',

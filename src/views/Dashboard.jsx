@@ -123,6 +123,27 @@ function Dashboard() {
 }
 
 function AnnouncementsPanel({ announcements }) {
+    const [showAll, setShowAll] = useState(false)
+
+    useEffect(() => {
+        function revealFromHash() {
+            if (window.location.hash === '#announcements') {
+                setShowAll(true)
+                requestAnimationFrame(() => {
+                    document.getElementById('announcements')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                })
+            }
+        }
+
+        revealFromHash()
+        window.addEventListener('hashchange', revealFromHash)
+        window.addEventListener('popstate', revealFromHash)
+        return () => {
+            window.removeEventListener('hashchange', revealFromHash)
+            window.removeEventListener('popstate', revealFromHash)
+        }
+    }, [])
+
     return (
         <section
             id="announcements"
@@ -132,18 +153,29 @@ function AnnouncementsPanel({ announcements }) {
                 <div className="flex items-center gap-2">
                     <MegaphoneIcon className="size-4 text-neon/70" />
                     <h2 className="text-[13px] font-semibold text-white">Announcements</h2>
+                    <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-muted">
+                        {announcements.length} published
+                    </span>
                 </div>
-                <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-muted">
-                    {announcements.length} published
-                </span>
+                {announcements.length > 0 ? (
+                    <button
+                        type="button"
+                        onClick={() => setShowAll((v) => !v)}
+                        className="rounded-full border border-white/[0.08] bg-white/[0.02] px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.1em] text-muted transition hover:text-white/80"
+                        aria-expanded={showAll}
+                        aria-controls="announcements-list"
+                    >
+                        {showAll ? 'Hide all' : 'Show all'}
+                    </button>
+                ) : null}
             </div>
 
             {announcements.length === 0 ? (
                 <p className="px-4 py-5 text-[11.5px] text-muted sm:px-5">
                     No announcements have been published yet. Check back soon.
                 </p>
-            ) : (
-                <div className="divide-y divide-white/[0.05]">
+            ) : showAll ? (
+                <div id="announcements-list" className="divide-y divide-white/[0.05]">
                     {announcements.map((announcement) => (
                         <article key={announcement.id} className="px-4 py-4 sm:px-5">
                             <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -164,6 +196,10 @@ function AnnouncementsPanel({ announcements }) {
                         </article>
                     ))}
                 </div>
+            ) : (
+                <p id="announcements-list" className="px-4 py-4 text-[11px] text-muted sm:px-5">
+                    Announcements are hidden.
+                </p>
             )}
         </section>
     )

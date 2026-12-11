@@ -10,6 +10,18 @@ const nextConfig = {
         'cors',
         'dotenv',
     ],
+    async headers() {
+        return [
+            {
+                source: '/avatar-borders/:path*',
+                headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+            },
+            {
+                source: '/badges/:path*',
+                headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+            },
+        ]
+    },
 }
 
 export default nextConfig

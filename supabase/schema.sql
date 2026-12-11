@@ -153,11 +153,30 @@ CREATE TABLE IF NOT EXISTS public.user_achievements (
     user_id         BIGINT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
     achievement_id  INTEGER NOT NULL REFERENCES public.achievements(id) ON DELETE RESTRICT,
     unlocked_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    notified_at     TIMESTAMPTZ DEFAULT NULL,
     PRIMARY KEY (user_id, achievement_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_user_achievements_achievement
     ON public.user_achievements (achievement_id);
+
+-- 2.8b user_border_unlocks — Completion-based Avatar Border unlock & notification persistence
+CREATE TABLE IF NOT EXISTS public.user_border_unlocks (
+    user_id         BIGINT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+    border_tier     VARCHAR(16) NOT NULL
+                    CONSTRAINT user_border_unlocks_tier_check
+                    CHECK (border_tier IN ('recruit', 'operative', 'elite')),
+    completion_pct  NUMERIC(5, 2) NOT NULL DEFAULT 0
+                    CONSTRAINT user_border_unlocks_pct_check
+                    CHECK (completion_pct >= 0 AND completion_pct <= 100),
+    unlocked_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    notified_at     TIMESTAMPTZ DEFAULT NULL,
+    PRIMARY KEY (user_id, border_tier)
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_border_unlocks_unnotified
+    ON public.user_border_unlocks (user_id)
+    WHERE notified_at IS NULL;
 
 -- 2.9 point_transactions — Immutable ledger of all point changes
 CREATE TABLE IF NOT EXISTS public.point_transactions (
@@ -495,6 +514,7 @@ ALTER TABLE public.achievements ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.announcements ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.solves ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_achievements ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.user_border_unlocks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.flag_attempts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.point_transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.reports ENABLE ROW LEVEL SECURITY;
@@ -614,6 +634,22 @@ CREATE POLICY "user_achievements_update_admin" ON public.user_achievements FOR U
 
 DROP POLICY IF EXISTS "user_achievements_delete_admin" ON public.user_achievements;
 CREATE POLICY "user_achievements_delete_admin" ON public.user_achievements FOR DELETE USING (public.is_admin());
+
+-- user_border_unlocks
+DROP POLICY IF EXISTS "user_border_unlocks_select_own_or_admin" ON public.user_border_unlocks;
+CREATE POLICY "user_border_unlocks_select_own_or_admin" ON public.user_border_unlocks FOR SELECT
+    USING (user_id = public.current_app_user_id() OR public.is_admin());
+
+DROP POLICY IF EXISTS "user_border_unlocks_insert_admin" ON public.user_border_unlocks;
+CREATE POLICY "user_border_unlocks_insert_admin" ON public.user_border_unlocks FOR INSERT WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "user_border_unlocks_update_own_or_admin" ON public.user_border_unlocks;
+CREATE POLICY "user_border_unlocks_update_own_or_admin" ON public.user_border_unlocks FOR UPDATE
+    USING (user_id = public.current_app_user_id() OR public.is_admin())
+    WITH CHECK (user_id = public.current_app_user_id() OR public.is_admin());
+
+DROP POLICY IF EXISTS "user_border_unlocks_delete_admin" ON public.user_border_unlocks;
+CREATE POLICY "user_border_unlocks_delete_admin" ON public.user_border_unlocks FOR DELETE USING (public.is_admin());
 
 -- flag_attempts
 DROP POLICY IF EXISTS "flag_attempts_select_own_or_admin" ON public.flag_attempts;

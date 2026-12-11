@@ -1,10 +1,13 @@
-﻿// server/routes/leaderboard.js
-// GET /api/leaderboard  �?" top N players + logged-in user's rank
+// server/routes/leaderboard.js
+// GET /api/leaderboard — top N players + logged-in user's rank
+// Uses SQL RANK() on (total_points DESC, solved_count DESC) so tied operators
+// receive identical rankings; username is only used for outer display ordering.
 
 import { Router } from 'express'
 import { serverError } from '../lib/errors.js'
 import { withSignedUrls } from '../lib/storage.js'
 import { getActiveSession } from '../lib/sessions.js'
+import { attachAvatarBorders } from '../lib/avatarBorders.js'
 import pool from '../db.js'
 
 const router = Router()
@@ -20,7 +23,7 @@ const ADMIN_SELECT = `SELECT
             role
      FROM (
             SELECT id, username, avatar_url, total_points, solved_count, role,
-                   RANK() OVER (ORDER BY total_points DESC, solved_count DESC, username ASC) AS rank_position
+                   RANK() OVER (ORDER BY total_points DESC, solved_count DESC) AS rank_position
             FROM users
             WHERE is_active = TRUE
      ) ranked`
@@ -72,15 +75,15 @@ router.get('/', async (req, res) => {
         const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100)
         const { isAdmin, userId } = await getRequestAuth(req)
         const select = isAdmin ? ADMIN_SELECT : PUBLIC_SELECT
-        const rankFilter = isAdmin ? '' : ' WHERE rank_position <= ?'
 
         const [rows] = await pool.query(
-            `${select}${rankFilter}${isAdmin ? ' LIMIT ?' : ''}`,
-            isAdmin ? [limit] : [limit]
+            `SELECT * FROM (${select}) lb ORDER BY rank_position ASC, username ASC LIMIT ?`,
+            [limit]
         )
 
         await withSignedUrls(rows, 'avatar_url')
         await attachBadges(rows)
+        await attachAvatarBorders(rows)
 
         let myRank = null
         if (userId) {
@@ -91,6 +94,7 @@ router.get('/', async (req, res) => {
             if (meRow.length) {
                 await withSignedUrls(meRow, 'avatar_url')
                 await attachBadges(meRow)
+                await attachAvatarBorders(meRow)
                 myRank = meRow[0]
             }
         }

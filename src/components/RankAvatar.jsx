@@ -1,31 +1,11 @@
 'use client'
 
 import { useState } from 'react'
+import { borderMeta } from '../lib/avatarBorders.js'
 
-// Top-3 avatar borders. Hole values are measured from the transparent opening
-// inside each 500x500 frame PNG (percent of the frame). The picture sits behind
-// the frame, so it may extend under the opaque border but never past it.
+// Completion-based avatar borders: Recruit (45%), Operative (75%), Elite (100%).
+// Hole values are measured from the transparent opening inside each 500x500 frame.
 // Effect styles live in app/globals.css under "Rank avatar borders".
-const RANK_FRAMES = {
-    1: {
-        tier: 'elite',
-        src: '/avatar-borders/elite.png',
-        label: 'Elite',
-        hole: { left: 22, top: 21.4, size: 55.8 },
-    },
-    2: {
-        tier: 'operative',
-        src: '/avatar-borders/operative.png',
-        label: 'Operative',
-        hole: { left: 17.4, top: 19, size: 65.2 },
-    },
-    3: {
-        tier: 'recruit',
-        src: '/avatar-borders/recruit.png',
-        label: 'Recruit',
-        hole: { left: 16.4, top: 17.2, size: 67 },
-    },
-}
 
 // Elite: light glints on the cyber-wing blade tips.
 const ELITE_GLINTS = [
@@ -79,6 +59,7 @@ const SIZES = {
     row: { wrap: 'size-14 sm:size-16', text: 'text-xs sm:text-sm', rounded: 'rounded-[8px]' },
     podium: { wrap: 'size-16 lg:size-20', text: 'text-sm lg:text-base', rounded: 'rounded-[10px]' },
     lg: { wrap: 'size-24', text: 'text-2xl', rounded: 'rounded-[12px]' },
+    xl: { wrap: 'size-36 sm:size-40', text: 'text-3xl', rounded: 'rounded-[16px]' },
 }
 
 function AvatarImage({ src, alt, className, fallback }) {
@@ -203,7 +184,7 @@ const TIER_FX = {
 }
 
 export default function RankAvatar({
-    rank,
+    border,
     src,
     alt,
     initials,
@@ -211,7 +192,7 @@ export default function RankAvatar({
     ambient = false,
     className = '',
 }) {
-    const frame = RANK_FRAMES[Number(rank)]
+    const frame = borderMeta(border)
     const sizeStyle = SIZES[size] || SIZES.md
 
     if (!frame) {
@@ -263,6 +244,9 @@ export default function RankAvatar({
             <img
                 src={frame.src}
                 alt=""
+                width={500}
+                height={500}
+                decoding="async"
                 draggable={false}
                 className="pointer-events-none absolute inset-0 z-10 h-full w-full select-none object-fill"
             />

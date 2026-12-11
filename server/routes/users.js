@@ -6,7 +6,8 @@ import pool from '../db.js'
 import { requireAuth } from '../middleware/auth.js'
 import { validateUsername } from '../lib/validate.js'
 import { deleteStorageObject, normalizeStorageInput, signStorageKey, uploadStorageObject, withSignedUrls } from '../lib/storage.js'
-import { syncUserAchievements } from '../lib/achievements.js'
+import { acknowledgeReward, getPendingRewards, syncUserRewards } from '../lib/achievements.js'
+import { getUserBorderProgress } from '../lib/avatarBorders.js'
 
 const router = Router()
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024
@@ -51,7 +52,7 @@ router.get('/me', requireAuth, async (req, res) => {
         if (isAdmin) {
             const [rankRows] = await pool.query(
                 `SELECT rank_position FROM (
-                    SELECT id, RANK() OVER (ORDER BY total_points DESC, solved_count DESC, username ASC) AS rank_position
+                    SELECT id, RANK() OVER (ORDER BY total_points DESC, solved_count DESC) AS rank_position
                     FROM users WHERE is_active = TRUE
                 ) ranked WHERE id = ?`,
                 [userId]
@@ -103,8 +104,25 @@ router.get('/me', requireAuth, async (req, res) => {
             [userId]
         )
 
-        // 5. Achievements (sync supported awards, then return status for this user)
-        await syncUserAchievements(userId).catch(() => {})
+        // 4b. Full score progression (deduped by challenge, chronological)
+        const [scoreRows] = await pool.query(
+            `SELECT t.challenge_id, t.points_awarded, t.solved_at, cat.name AS category
+             FROM (
+                SELECT DISTINCT ON (s.challenge_id)
+                    s.challenge_id, s.points_awarded, s.solved_at, s.challenge_id AS _cid
+                FROM solves s
+                WHERE s.user_id = ?
+                ORDER BY s.challenge_id, s.solved_at ASC
+             ) t
+             JOIN challenges c ON c.id = t.challenge_id
+             JOIN categories cat ON cat.id = c.category_id
+             ORDER BY t.solved_at ASC`,
+            [userId]
+        )
+
+        // 5. Rewards (sync supported achievements & completion-based avatar borders)
+        const rewardSync = await syncUserRewards(userId).catch(() => null)
+        const borderProgress = rewardSync?.borderProgress || (await getUserBorderProgress(userId))
 
         const [achievements] = await pool.query(
             `SELECT a.id, a.code, a.name, a.description, a.criteria,
@@ -122,10 +140,21 @@ router.get('/me', requireAuth, async (req, res) => {
                 ...user,
                 account: isAdmin ? 'admin' : 'user',
                 rank,
+                avatar_border: borderProgress.border,
+                completion_pct: borderProgress.completionPct,
+                active_solved_count: borderProgress.solvedCount,
+                total_challenges: borderProgress.totalChallenges,
             },
             skills,
             activity: activityRows,
             achievements,
+            pending_rewards: rewardSync?.pendingRewards || [],
+            score_progression: scoreRows.map((r) => ({
+                challenge_id: r.challenge_id,
+                points_awarded: Number(r.points_awarded || 0),
+                solved_at: r.solved_at,
+                category: r.category || '',
+            })),
         })
     } catch (err) {
                 return serverError(res, err, '[users/me]', 'Server error')
@@ -233,7 +262,7 @@ router.get('/dashboard', requireAuth, async (req, res) => {
             const [rows] = await pool.query(
                 `SELECT id, username, avatar_url, total_points, solved_count,
                         (SELECT rank_position FROM (
-                            SELECT id, RANK() OVER (ORDER BY total_points DESC, solved_count DESC, username ASC) AS rank_position
+                            SELECT id, RANK() OVER (ORDER BY total_points DESC, solved_count DESC) AS rank_position
                             FROM users WHERE is_active = TRUE
                         ) ranked WHERE id = users.id) AS rank_position
                  FROM users WHERE id = ? AND is_active = TRUE`,
@@ -252,23 +281,25 @@ router.get('/dashboard', requireAuth, async (req, res) => {
             user = userRows[0] || null
         }
 
-        // Top 6 leaderboard users
+        // Top 6 leaderboard users (true RANK() ties; username only orders ties deterministically)
         const adminLeaderboardSql = `SELECT
                 rank_position::int AS rank_position,
                 id AS user_id, username, avatar_url,
                 total_points AS points, solved_count AS solved_challenges
              FROM (
                 SELECT id, username, avatar_url, total_points, solved_count,
-                       RANK() OVER (ORDER BY total_points DESC, solved_count DESC, username ASC) AS rank_position
+                       RANK() OVER (ORDER BY total_points DESC, solved_count DESC) AS rank_position
                 FROM users
                 WHERE is_active = TRUE
-             ) ranked`
+             ) ranked
+             ORDER BY rank_position ASC, username ASC`
 
         const [topPlayers] = await pool.query(
             isAdmin
                 ? `${adminLeaderboardSql} LIMIT 6`
                 : `SELECT rank_position, user_id, username, avatar_url, points, solved_challenges
                    FROM v_leaderboard
+                   ORDER BY rank_position ASC, username ASC
                    LIMIT 6`
         )
 
@@ -285,17 +316,19 @@ router.get('/dashboard', requireAuth, async (req, res) => {
             const [aheadRow] = await pool.query(
                 isAdmin
                     ? `SELECT rank_position, total_points AS points FROM (
-                            SELECT id, total_points, RANK() OVER (ORDER BY total_points DESC, solved_count DESC, username ASC) AS rank_position
+                            SELECT id, total_points, RANK() OVER (ORDER BY total_points DESC, solved_count DESC) AS rank_position
                             FROM users WHERE is_active = TRUE
-                        ) ranked WHERE rank_position = ?`
-                    : `SELECT rank_position, points FROM v_leaderboard WHERE rank_position = ?`,
-                [user.rank_position - 1]
+                        ) ranked WHERE rank_position < ? ORDER BY rank_position DESC LIMIT 1`
+                    : `SELECT rank_position, points FROM v_leaderboard WHERE rank_position < ? ORDER BY rank_position DESC LIMIT 1`,
+                [user.rank_position]
             )
             if (aheadRow.length) {
                 nextRankPosition = aheadRow[0].rank_position
                 nextRankPoints = Math.max(0, aheadRow[0].points - user.total_points + 1)
             }
         }
+
+        const borderProgress = await getUserBorderProgress(userId)
 
         // Featured challenge (e.g. an active challenge or latest unsolved)
         const [featuredChallenge] = await pool.query(
@@ -313,6 +346,8 @@ router.get('/dashboard', requireAuth, async (req, res) => {
             user: {
                 username: user?.username || req.user?.username || '',
                 avatar_url: signedUserAvatar,
+                avatar_border: borderProgress.border,
+                completion_pct: borderProgress.completionPct,
                 total_points: user?.total_points || 0,
                 solved_count: user?.solved_count || 0,
                 rank: user?.rank_position ?? '-',
@@ -325,6 +360,33 @@ router.get('/dashboard', requireAuth, async (req, res) => {
         })
     } catch (err) {
                 return serverError(res, err, '[users/dashboard]', 'Server error')
+    }
+})
+
+// GET /api/users/rewards/pending — returns unnotified achievements and avatar borders
+router.get('/rewards/pending', requireAuth, async (req, res) => {
+    try {
+        const userId = req.user.userId ?? req.user.id
+        await syncUserRewards(userId).catch(() => {})
+        const rewards = await getPendingRewards(userId)
+        return res.json({ rewards })
+    } catch (err) {
+        return serverError(res, err, '[users/rewards/pending]', 'Server error')
+    }
+})
+
+// POST /api/users/rewards/ack — marks an achievement or avatar border popup as delivered
+router.post('/rewards/ack', requireAuth, async (req, res) => {
+    try {
+        const userId = req.user.userId ?? req.user.id
+        const { type, id, tier } = req.body || {}
+        if (type !== 'achievement' && type !== 'border') {
+            return res.status(400).json({ error: 'Invalid reward type.' })
+        }
+        const updated = await acknowledgeReward(userId, { type, id, tier })
+        return res.json({ ok: true, updated })
+    } catch (err) {
+        return serverError(res, err, '[users/rewards/ack]', 'Server error')
     }
 })
 

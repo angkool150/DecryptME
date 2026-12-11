@@ -2,6 +2,7 @@
 
 import Navbar from './Navbar.jsx'
 import PresenceHeartbeat from './PresenceHeartbeat.jsx'
+import RewardOverlay from './RewardOverlay.jsx'
 
 function AppLayout({ activeItem, children }) {
     return (
@@ -13,6 +14,9 @@ function AppLayout({ activeItem, children }) {
                 <img
                     src="/decryptme-logo.svg"
                     alt=""
+                    width={780}
+                    height={780}
+                    decoding="async"
                     className="absolute -left-40 top-1/2 hidden w-[720px] max-w-none -translate-y-1/2 opacity-[0.025] lg:block xl:-left-24 xl:w-[780px]"
                 />
 
@@ -21,7 +25,8 @@ function AppLayout({ activeItem, children }) {
             </div>
 
             <PresenceHeartbeat activeItem={activeItem} />
-            <Navbar key={activeItem} activeItem={activeItem} />
+            <Navbar activeItem={activeItem} />
+            <RewardOverlay />
 
             {children}
         </div>
