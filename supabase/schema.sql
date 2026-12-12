@@ -4,7 +4,7 @@
 --
 -- Includes:
 --   1. Custom ENUM types (user_role, difficulty_level, point_source)
---   2. 13 Normalized Relational Tables (3NF + controlled denormalized counters
+--   2. 14 Normalized Relational Tables (3NF + controlled denormalized counters
 --      maintained transactionally via award_challenge_points)
 --   3. 2 M:N Associative Junction Tables:
 --        - solves (users <-> challenges)
@@ -14,7 +14,7 @@
 --   5. PL/pgSQL Functions & Triggers (set_updated_at, sync_user_bio_on_role,
 --      award_challenge_points, link_auth_user_to_public_user)
 --   6. SQL Views (v_leaderboard, v_recent_activity, v_user_profile_stats)
---   7. Row Level Security (RLS) enabled on all 13 tables + 52 explicit
+--   7. Row Level Security (RLS) enabled on all 14 tables + 56 explicit
 --      SELECT / INSERT / UPDATE / DELETE policies
 -- ============================================================================
 
