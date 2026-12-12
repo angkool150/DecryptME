@@ -171,8 +171,8 @@ function BorderRewardCard({ reward, queueCount, closing, onContinue }) {
                     Avatar Border Unlocked
                 </div>
 
-                <div className="relative mx-auto mt-6 flex items-center justify-center py-2">
-                    <span aria-hidden="true" className="reward-burst-ring size-44" />
+                <div className="relative mx-auto mt-6 flex size-44 items-center justify-center sm:size-48">
+                    <span aria-hidden="true" className="reward-burst-ring" />
                     <RankAvatar
                         border={reward.tier}
                         src={avatarUrl}
